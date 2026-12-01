@@ -1,15 +1,21 @@
-{% extends "base.html" %}
-{% block title %}Login - {{ brand_name }}{% endblock %}
+{% extends "site/base.html" %}
+{% block title %}Entrar{% endblock %}
 {% block content %}
-<div class="card" style="max-width:360px;margin:60px auto;">
-    <h2>Entrar</h2>
-    <form method="post">
-        {% csrf_token %}
-        <label>Usuário</label>
-        <input type="text" name="username" required autofocus style="width:100%">
-        <label>Senha</label>
-        <input type="password" name="password" required style="width:100%">
-        <button class="btn" type="submit" style="margin-top:16px;width:100%">Entrar</button>
-    </form>
-</div>
+<section>
+    <div class="narrow">
+        <h2>Entrar</h2>
+        <p class="lead">Clientes, revendedores e administradores.</p>
+        <form method="post" class="card">
+            {% csrf_token %}
+            <input type="hidden" name="next" value="{{ next }}">
+            {% if form.errors %}<div class="notice">E-mail/usuário ou senha incorretos.</div>{% endif %}
+            <label for="id_username">E-mail ou usuário</label>
+            <input type="text" name="username" id="id_username" required autofocus autocomplete="username">
+            <label for="id_password">Senha</label>
+            <input type="password" name="password" id="id_password" required autocomplete="current-password">
+            <p><button class="btn" type="submit">Entrar</button></p>
+            <p class="muted">Ainda não tem conta? <a href="{% url 'site:signup' %}{% if next %}?next={{ next|urlencode }}{% endif %}">Criar conta</a></p>
+        </form>
+    </div>
+</section>
 {% endblock %}

@@ -8,7 +8,6 @@ import numpy as np
 from PIL import Image, ImageTk
 import threading
 import time
-import hashlib
 import subprocess
 
 try:
@@ -20,11 +19,16 @@ from camera_controller import CameraController
 import gopro_controller
 from gopro_controller import GoProWifiController
 import location as geo
-from widgets import PillButton, Card, BG_CARD
+import guest_overlay
+import guest_screens
+import theme
+from widgets import PillButton, Card
 import app_config
 import product
 import event_manager
 import license_client
+import mosaic
+import mosaic_ui
 import motor_controller
 import strip_editor
 import strip_renderer
@@ -40,15 +44,21 @@ for _dir in (SAVE_DIR, RAW_DIR, OUTPUT_DIR):
     if not os.path.exists(_dir):
         os.makedirs(_dir)
 
-BG_ROOT = "#101114"
-BG_PANEL = "#17181c"
+# Paleta: vem do theme (que o lançador já aplicou com a cor da marca). _sync_palette()
+# recopia pros nomes antigos usados pelas telas do operador (Configurações, Eventos...).
+BG_ROOT = BG_PANEL = BG_CARD = BORDER = BORDER_LIGHT = ""
+FG_TEXT = FG_MUTED = ACCENT = REC_RED = ""
 BG_PREVIEW = "#000000"
-FG_TEXT = "#e8e8ea"
-FG_MUTED = "#8a8d96"
-ACCENT = "#00e0a0"
-REC_RED = "#ff4d4d"
-BORDER = "#2a2c33"
-BORDER_LIGHT = "#33353d"
+
+
+def _sync_palette():
+    global BG_ROOT, BG_PANEL, BG_CARD, BORDER, BORDER_LIGHT, FG_TEXT, FG_MUTED, ACCENT, REC_RED
+    BG_ROOT, BG_PANEL, BG_CARD = theme.BG_ROOT, theme.BG_PANEL, theme.BG_CARD
+    BORDER, BORDER_LIGHT = theme.BORDER, theme.GHOST_HOVER
+    FG_TEXT, FG_MUTED, ACCENT, REC_RED = theme.FG_TEXT, theme.FG_MUTED, theme.ACCENT, theme.DANGER
+
+
+_sync_palette()
 
 STATE_IDLE = "idle"
 STATE_COUNTDOWN = "countdown"
@@ -61,9 +71,11 @@ STATE_EVENTS = "events"
 STATE_ACTIVATION = "activation"
 STATE_CAPTURING = "capturing"
 STATE_STRIP_EDITOR = "strip_editor"
+STATE_DONE = "done"          # fim do fluxo do mosaico
 
 MODE_VIDEO = "video"
 MODE_STRIP = "strip"
+MODE_MOSAIC = "mosaic"
 
 # Módulos que a licença pode liberar (ids que a plataforma devolve em "modules"). Cada
 # produto (product.py) só trabalha com o seu: Giro360 = video360, FotoCabine = photobooth.
@@ -73,6 +85,7 @@ ALL_MODULES = {product.current()["module"]}
 class Camera360Kiosk:
     def __init__(self, root, splash=None, splash_started=None, splash_min_seconds=2.5):
         self.root = root
+        _sync_palette()
         self.root.title(product.current()["name"])
         self.root.geometry("1024x768")
         self.root.configure(bg=BG_ROOT)
@@ -99,7 +112,6 @@ class Camera360Kiosk:
         self.video_frames = []
         self.preview_fps = self.config.get("preview_fps", 10)
         self.current_frame = None
-        self.frame_hash = None
         self.photo_image = None
 
         self.state = None
@@ -116,6 +128,18 @@ class Camera360Kiosk:
         self._preview_frame_delay = 40
         self._preview_audio_wav = None
         self._qr_reset_job = None
+        self._state_since = time.time()
+        self._countdown_shown = 0
+        self._countdown_tick = time.time()
+        self._caption = ""
+        self._capture_text = "SORRIA!"
+        self._overlay_hits = []
+        self._overlay_size = (0, 0)
+        self._image_rect = (0, 0, 800, 600)
+        self._processing_kind = None
+        self._mosaic = None
+        self._mosaic_art = None
+        self._mosaic_photo = None
 
         self._setup_style()
         self._build_screens()
@@ -161,7 +185,7 @@ class Camera360Kiosk:
         self.root.option_add("*TCombobox*Listbox.background", BG_PANEL)
         self.root.option_add("*TCombobox*Listbox.foreground", FG_TEXT)
         self.root.option_add("*TCombobox*Listbox.selectBackground", ACCENT)
-        self.root.option_add("*TCombobox*Listbox.selectForeground", "#062018")
+        self.root.option_add("*TCombobox*Listbox.selectForeground", theme.TEXT_ON_ACCENT)
 
     def _build_screens(self):
         self.container = tk.Frame(self.root, bg=BG_ROOT)
@@ -175,6 +199,7 @@ class Camera360Kiosk:
         self._build_processing_screen()
         self._build_preview_screen()
         self._build_qr_screen()
+        self._build_done_screen()
         self._build_settings_screen()
         self._build_events_screen()
         self._build_strip_editor_screen()
@@ -183,44 +208,51 @@ class Camera360Kiosk:
         frame.grid(row=0, column=0, sticky="nsew")
         self.screens[name] = frame
 
+    def _raise_screen(self, name):
+        # Canvas.tkraise()/lift() sobem ITENS do canvas; Misc.tkraise sobe o widget inteiro
+        tk.Misc.tkraise(self.screens[name])
+
     def _set_state(self, state):
         self.state = state
+        self._state_since = time.time()
         print(f"[{time.strftime('%H:%M:%S')}] estado -> {state}", flush=True)  # vai pro app.log no executável
-        # --- overlays exclusivos do camera_screen: um por estado ---
-        overlays = {
-            STATE_IDLE: (self.idle_overlay, {"relx": 0.5, "rely": 0.5, "anchor": "center"}),
-            STATE_COUNTDOWN: (self.countdown_overlay, {"relx": 0.5, "rely": 0.5, "anchor": "center"}),
-            STATE_CAPTURING: (self.capture_overlay, {"relx": 0.5, "rely": 0.5, "anchor": "center"}),
-            STATE_RECORDING: (self.recording_overlay, {"relx": 0.5, "rely": 0.88, "anchor": "s"}),
-        }
-        for overlay, _place in overlays.values():
-            overlay.place_forget()
-        if state in overlays:
-            overlay, place_args = overlays[state]
-            if state == STATE_IDLE:
-                self._refresh_idle_buttons()
-            overlay.place(**place_args)
+        if state == STATE_IDLE:
+            self._refresh_idle_buttons()
+        if state != STATE_PROCESSING:
+            self.processing_screen.stop()
+        if state != STATE_QR:
+            self.qr_screen.stop_reset_countdown()
+            self.qr_screen.stop_confetti()
+        if state != STATE_DONE:
+            self.done_screen.stop_reset_countdown()
+            self.done_screen.stop_confetti()
 
         if state in (STATE_IDLE, STATE_COUNTDOWN, STATE_CAPTURING, STATE_RECORDING):
-            self.screens["camera"].tkraise()
+            self._raise_screen("camera")
         elif state == STATE_PROCESSING:
-            self.screens["processing"].tkraise()
+            self._raise_screen("processing")
+            self.processing_screen.start(self._processing_kind or self._mode)
+            self._processing_kind = None
         elif state == STATE_PREVIEW:
-            self.screens["preview"].tkraise()
+            self._raise_screen("preview")
+        elif state == STATE_DONE:
+            self._raise_screen("done")
+            self.done_screen.start_confetti(40)
         elif state == STATE_QR:
-            self.screens["qr"].tkraise()
+            self._raise_screen("qr")
+            self.qr_screen.start_confetti(40)
         elif state == STATE_SETTINGS:
             self._refresh_settings_fields()
-            self.screens["settings"].tkraise()
+            self._raise_screen("settings")
         elif state == STATE_EVENTS:
             self._refresh_events_list()
             self._refresh_template_choices()
-            self.screens["events"].tkraise()
+            self._raise_screen("events")
         elif state == STATE_ACTIVATION:
-            self.screens["activation"].tkraise()
+            self._raise_screen("activation")
         elif state == STATE_STRIP_EDITOR:
             self.strip_editor.open()
-            self.screens["strip_editor"].tkraise()
+            self._raise_screen("strip_editor")
 
     def _toggle_fullscreen(self, _event=None):
         self._is_fullscreen = not self._is_fullscreen
@@ -229,35 +261,16 @@ class Camera360Kiosk:
     # --- tela de ativação da licença (trava o app até validar online) -----
 
     def _build_activation_screen(self):
-        screen = tk.Frame(self.container, bg=BG_ROOT)
-        self._add_screen("activation", screen)
-
-        center = tk.Frame(screen, bg=BG_ROOT)
-        center.place(relx=0.5, rely=0.5, anchor="center")
-
-        tk.Label(center, text=self.config.get("brand_name") or product.current()["name"], font=("Segoe UI", 28, "bold"),
-                 bg=BG_ROOT, fg=FG_TEXT).pack(pady=(0, 4))
-        self.activation_status_label = tk.Label(
-            center, text="Verificando licença...", font=("Segoe UI", 13),
-            bg=BG_ROOT, fg=FG_MUTED, wraplength=420, justify=tk.CENTER)
-        self.activation_status_label.pack(pady=(0, 16))
-
-        self.activation_form = tk.Frame(center, bg=BG_ROOT)
-        ttk.Label(self.activation_form, text="Chave de licença", style="Dark.TLabel").pack(anchor="w")
-        self.activation_key_entry = ttk.Entry(self.activation_form, style="Dark.TEntry", width=32,
-                                               font=("Segoe UI", 14))
-        self.activation_key_entry.pack(pady=(4, 12))
-        PillButton(self.activation_form, text="Ativar", icon="play", variant="primary",
-                   width=200, height=48, command=self._activate_license_from_form).pack()
-
-        self.activation_hwid_label = tk.Label(
-            center, text="", font=("Segoe UI", 9), bg=BG_ROOT, fg=FG_MUTED)
-        self.activation_hwid_label.pack(pady=(20, 0))
+        self.activation_screen = guest_screens.ActivationScreen(
+            self.container, self.config.get("brand_name") or product.current()["name"],
+            self._activate_license_from_form)
+        self._add_screen("activation", self.activation_screen)
 
     def _check_license(self, initial=False):
         api_url = self.config.get("license_api_url", "")
 
         def worker():
+            license_client.get_hardware_id()   # na 1ª vez consulta o Windows (pode demorar): fora da tela
             result = license_client.validate(api_url)
             self.root.after(0, lambda: self._on_license_check_result(result, initial))
 
@@ -293,21 +306,20 @@ class Camera360Kiosk:
         saved_key = license_client.get_saved_license_key()
         message = result.get("message", "Licença inválida")
         if saved_key:
-            self.activation_status_label.config(text=f"{message}\nChave: {saved_key}")
-            self.activation_key_entry.delete(0, tk.END)
-            self.activation_key_entry.insert(0, saved_key)
+            self.activation_screen.set_status(f"{message}\nChave: {saved_key}")
+            self.activation_screen.set_key(saved_key)
         else:
-            self.activation_status_label.config(text=message)
-        self.activation_form.pack(before=self.activation_hwid_label)
-        self.activation_hwid_label.config(text=f"ID desta máquina: {license_client.get_hardware_id()}")
+            self.activation_screen.set_status(message)
+        self.activation_screen.show_form(True)
+        self.activation_screen.set_hwid(f"ID desta máquina: {license_client.get_hardware_id()}")
 
     def _activate_license_from_form(self):
-        key = self.activation_key_entry.get().strip()
+        key = self.activation_screen.get_key()
         if not key:
             return
         api_url = self.config.get("license_api_url", "")
-        self.activation_status_label.config(text="Ativando...")
-        self.activation_form.pack_forget()
+        self.activation_screen.set_status("Ativando...")
+        self.activation_screen.show_form(False)
 
         def worker():
             result = license_client.activate(api_url, key)
@@ -334,8 +346,8 @@ class Camera360Kiosk:
             self._set_modules(result)
             self._start_app()
             return
-        self.activation_status_label.config(text=result.get("message", "Não foi possível ativar"))
-        self.activation_form.pack(before=self.activation_hwid_label)
+        self.activation_screen.set_status(result.get("message", "Não foi possível ativar"))
+        self.activation_screen.show_form(True)
 
     def _set_modules(self, result):
         """Módulos liberados pela licença (vêm na resposta da plataforma).
@@ -353,6 +365,10 @@ class Camera360Kiosk:
         if "video360" in self.modules:
             kinds.append(strip_templates.KIND_VIDEO)
         self.strip_editor.set_allowed_kinds(kinds)
+        if kinds:
+            self.templates_button.pack(side=tk.LEFT, padx=8, before=self.media_button)
+        else:
+            self.templates_button.pack_forget()      # o mosaico não usa templates
         self._layout_settings_cards()
         self._layout_events_form()
         if self.state == STATE_IDLE:
@@ -362,7 +378,7 @@ class Camera360Kiosk:
         """Só roda depois da primeira validação de licença dar certo -
         conecta câmera/motor e libera o fluxo normal do totem."""
         self.running = True
-        self.activation_form.pack_forget()
+        self.activation_screen.show_form(False)
         self._apply_modules()
         self._set_state(STATE_IDLE)
         self.connect_camera()
@@ -397,47 +413,18 @@ class Camera360Kiosk:
                                           variant="ghost", width=200, height=28,
                                           font=("Segoe UI", 9, "bold"),
                                           command=self._fix_camera_driver_conflict)
-        gear_btn = tk.Label(top_body, text="⚙", font=("Segoe UI", 16), bg=BG_PANEL,
-                             fg=FG_MUTED, cursor="hand2")
+        gear_btn = PillButton(top_body, "", icon="gear", variant="ghost", width=46, height=38, bg=BG_PANEL,
+                              command=lambda: self._set_state(STATE_SETTINGS))
         gear_btn.pack(side=tk.RIGHT)
-        gear_btn.bind("<Button-1>", lambda e: self._set_state(STATE_SETTINGS))
 
         preview_area = tk.Frame(screen, bg=BG_PREVIEW)
         preview_area.pack(fill=tk.BOTH, expand=True)
         self.video_label = tk.Label(preview_area, bg=BG_PREVIEW)
         self.video_label.pack(fill=tk.BOTH, expand=True)
-
-        # --- overlays sobrepostos ao preview via place() (mesmo padrão já
-        # usado pra pílula "REC" no app original) ---
-        self.idle_overlay = tk.Frame(preview_area, bg=BG_PANEL)
-        tk.Label(self.idle_overlay, text="Toque para começar", font=("Segoe UI", 20, "bold"),
-                 bg=BG_PANEL, fg=FG_TEXT).pack(padx=30, pady=(24, 12))
-        self.video_btn = PillButton(self.idle_overlay, text="Iniciar giro 360°", icon="play", variant="primary",
-                                    width=320, height=64, font=("Segoe UI", 14, "bold"),
-                                    command=self.start_countdown)
-        self.video_btn.pack(padx=30, pady=(0, 24))
-        # só aparece quando o evento ativo tem template de tirinha (_refresh_idle_buttons)
-        self.strip_btn = PillButton(self.idle_overlay, text="Tirinha de fotos", icon="camera", variant="ghost",
-                                    width=320, height=64, font=("Segoe UI", 14, "bold"),
-                                    command=self.start_strip_session)
-
-        self.countdown_overlay = tk.Frame(preview_area, bg=BG_PANEL)
-        self.countdown_caption = tk.Label(self.countdown_overlay, text="", font=("Segoe UI", 18, "bold"),
-                                          bg=BG_PANEL, fg=FG_MUTED)
-        self.countdown_caption.pack(padx=60, pady=(24, 0))
-        self.countdown_label = tk.Label(self.countdown_overlay, text="3", font=("Segoe UI", 96, "bold"),
-                                         bg=BG_PANEL, fg=ACCENT)
-        self.countdown_label.pack(padx=60, pady=(0, 30))
-
-        self.capture_overlay = tk.Frame(preview_area, bg=BG_PANEL)
-        self.capture_label = tk.Label(self.capture_overlay, text="SORRIA!", font=("Segoe UI", 40, "bold"),
-                                      bg=BG_PANEL, fg=ACCENT)
-        self.capture_label.pack(padx=60, pady=30)
-
-        self.recording_overlay = tk.Frame(preview_area, bg="#1c1c1e")
-        self.recording_label = tk.Label(self.recording_overlay, text="GIRANDO...",
-                                         font=("Segoe UI", 18, "bold"), bg="#1c1c1e", fg=REC_RED)
-        self.recording_label.pack(padx=24, pady=12)
+        # A interface (botões, contagem, flash, gravação) é desenhada DENTRO do quadro
+        # (guest_overlay.py); o toque é resolvido pelas áreas dos botões desenhados.
+        self.video_label.bind("<Button-1>", self._on_camera_click)
+        self._idle_buttons = []
 
     def _draw_status_dot(self, connected):
         c = self.status_dot
@@ -515,6 +502,7 @@ class Camera360Kiosk:
     def update_video(self):
         if not self.running:
             return
+        started = time.perf_counter()
 
         frame = self.camera.get_frame()
         if frame is None:
@@ -528,40 +516,72 @@ class Camera360Kiosk:
         if self.state in (STATE_IDLE, STATE_COUNTDOWN, STATE_CAPTURING, STATE_RECORDING):
             self._blit_frame(frame, self.video_label)
 
-        self.root.after(50, self.update_video)
+        # descontar o tempo gasto: o intervalo é entre quadros, não depois do trabalho
+        self.root.after(max(5, 50 - int((time.perf_counter() - started) * 1000)), self.update_video)
 
     def _blit_frame(self, frame, label):
         """Desenha um frame BGR (numpy) num tk.Label, ajustado ao espaço
         disponível sem cortar nada (estilo "contain", com tarjas quando a
-        proporção não bate) - reaproveitado tanto pro preview ao vivo
-        quanto pra reprodução do vídeo final na tela de prévia."""
-        new_hash = hashlib.md5(frame.tobytes()).hexdigest()
-        if label is self.video_label:
-            if new_hash == self.frame_hash:
-                return
-            self.frame_hash = new_hash
+        proporção não bate). No preview da câmera, a interface do convidado
+        (botões, contagem, flash...) é composta por cima do quadro."""
         try:
-            img_rgb = cv2.cvtColor(frame, cv2.COLOR_BGR2RGB)
-            img_pil = Image.fromarray(img_rgb)
+            label_w, label_h = label.winfo_width(), label.winfo_height()
+            if label_w < 10 or label_h < 10:
+                label_w, label_h = 800, 600
+            h, w = frame.shape[:2]
+            scale = min(label_w / w, label_h / h)
+            new_w, new_h = max(1, int(w * scale)), max(1, int(h * scale))
+            interp = cv2.INTER_AREA if scale < 1 else cv2.INTER_LINEAR
+            resized = cv2.cvtColor(cv2.resize(frame, (new_w, new_h), interpolation=interp), cv2.COLOR_BGR2RGB)
+            canvas = np.zeros((label_h, label_w, 3), dtype=np.uint8)
+            x0, y0 = (label_w - new_w) // 2, (label_h - new_h) // 2
+            canvas[y0:y0 + new_h, x0:x0 + new_w] = resized
+            if label is self.video_label:
+                self._image_rect = (x0, y0, new_w, new_h)
+            img = Image.fromarray(canvas)
 
-            label_width = label.winfo_width()
-            label_height = label.winfo_height()
-            if label_width < 10 or label_height < 10:
-                label_width, label_height = 800, 600
+            if label is self.video_label:
+                if (label_w, label_h) != self._overlay_size:
+                    self._overlay_size = (label_w, label_h)
+                    threading.Thread(target=guest_overlay.warm, args=(label_w, label_h), daemon=True).start()
+                img, self._overlay_hits = guest_overlay.compose(img, self.state, self._overlay_ctx())
 
-            img_w, img_h = img_pil.size
-            scale = min(label_width / img_w, label_height / img_h)
-            new_w, new_h = max(1, int(img_w * scale)), max(1, int(img_h * scale))
-            img_pil = img_pil.resize((new_w, new_h), Image.Resampling.LANCZOS)
-
-            canvas = Image.new("RGB", (label_width, label_height), (0, 0, 0))
-            canvas.paste(img_pil, ((label_width - new_w) // 2, (label_height - new_h) // 2))
-
-            imgtk = ImageTk.PhotoImage(master=self.root, image=canvas)
+            imgtk = ImageTk.PhotoImage(master=self.root, image=img)
             label.config(image=imgtk)
             label.image = imgtk
         except Exception as e:
             print(f"Erro ao atualizar imagem: {e}")
+
+    def _overlay_ctx(self):
+        now = time.time()
+        ctx = {"t": now}
+        if self.state == STATE_IDLE:
+            event = event_manager.get_active_event(self.events_data) or {}
+            ctx.update(buttons=self._idle_buttons, subtitle=event.get("name", ""))
+        elif self.state == STATE_COUNTDOWN:
+            ctx.update(value=self._countdown_shown, frac=now - self._countdown_tick, caption=self._caption)
+            if self._mode == MODE_MOSAIC:      # quadrado central que vira o mosaico
+                x0, y0, width, height = self._image_rect
+                side = int(min(width, height) * 0.92)
+                left, top = x0 + (width - side) // 2, y0 + (height - side) // 2
+                ctx["frame"] = (left, top, left + side, top + side)
+        elif self.state == STATE_CAPTURING:
+            ctx.update(since=now - self._state_since, text=self._capture_text)
+        elif self.state == STATE_RECORDING:
+            total = self.config["kiosk"]["spin_duration_seconds"]
+            ctx.update(total=total, remaining=max(0.0, total - (now - (self._recording_start or now))))
+        return ctx
+
+    def _on_camera_click(self, event):
+        if self.state != STATE_IDLE:
+            return
+        key = guest_overlay.hit_test(self._overlay_hits, event.x, event.y)
+        if key == "video":
+            self.start_countdown()
+        elif key == "strip":
+            self.start_strip_session()
+        elif key == "mosaic":
+            self.start_mosaic_session()
 
     def _tag_capture_with_location(self, capture_path):
         """Busca a localização atual (Windows Location Services) em segundo
@@ -583,7 +603,7 @@ class Camera360Kiosk:
         if self.state != STATE_IDLE or "video360" not in self.modules:
             return
         self._mode = MODE_VIDEO
-        self.countdown_caption.config(text="")
+        self._caption = ""
         self._countdown_value = self.config["kiosk"]["countdown_seconds"]
         self._set_state(STATE_COUNTDOWN)
         self._tick_countdown()
@@ -592,26 +612,32 @@ class Camera360Kiosk:
         if self.state != STATE_COUNTDOWN:
             return
         if self._countdown_value <= 0:
-            if self._mode == MODE_STRIP:
+            if self._mode == MODE_MOSAIC:
+                self._capture_mosaic_photo()
+            elif self._mode == MODE_STRIP:
                 self._capture_strip_photo()
             else:
                 self._begin_recording()
             return
-        self.countdown_label.config(text=str(self._countdown_value))
+        self._countdown_shown = self._countdown_value
+        self._countdown_tick = time.time()
         self._countdown_value -= 1
         self.root.after(1000, self._tick_countdown)
 
     # --- fluxo da tirinha: N fotos -> montagem no template -> prévia -> QR ---
 
     def _refresh_idle_buttons(self):
-        """A tela inicial só oferece os módulos que a licença libera (um só
-        ou os dois)."""
-        self.video_btn.pack_forget()
-        self.strip_btn.pack_forget()
+        """A tela inicial só oferece os módulos que a licença libera."""
+        buttons = []
         if "video360" in self.modules:
-            self.video_btn.pack(padx=30, pady=(0, 24))
+            buttons.append({"key": "video", "label": "Iniciar giro 360°", "icon": "play", "variant": "primary"})
         if "photobooth" in self.modules:
-            self.strip_btn.pack(padx=30, pady=(0, 24))
+            buttons.append({"key": "strip", "label": "Tirinha de fotos", "icon": "camera",
+                            "variant": "primary" if not buttons else "secondary"})
+        if "mosaic" in self.modules:
+            buttons.append({"key": "mosaic", "label": "Fazer meu mosaico", "icon": "camera",
+                            "variant": "primary" if not buttons else "secondary"})
+        self._idle_buttons = buttons
 
     def start_strip_session(self):
         if self.state != STATE_IDLE or "photobooth" not in self.modules:
@@ -639,7 +665,7 @@ class Camera360Kiosk:
 
     def _begin_strip_countdown(self):
         number = len(self._strip_photos) + 1
-        self.countdown_caption.config(text=f"Foto {number} de {self._strip_total}")
+        self._caption = f"Foto {number} de {self._strip_total}"
         self._countdown_value = self.config["kiosk"]["countdown_seconds"]
         self._set_state(STATE_COUNTDOWN)
         self._tick_countdown()
@@ -655,7 +681,7 @@ class Camera360Kiosk:
         return Image.fromarray(cv2.cvtColor(frame, cv2.COLOR_BGR2RGB))
 
     def _capture_strip_photo(self):
-        self.capture_label.config(text="SORRIA!")
+        self._capture_text = "SORRIA!"
         self._set_state(STATE_CAPTURING)
 
         def worker():
@@ -678,7 +704,7 @@ class Camera360Kiosk:
         if done >= self._strip_total:
             self._process_strip()
             return
-        self.capture_label.config(text=f"Foto {done} de {self._strip_total}  OK")
+        self._capture_text = f"Foto {done} de {self._strip_total}  OK"
         pause_ms = int(float(self.config.get("strip_pause_seconds", 2)) * 1000)
         self.root.after(pause_ms, self._next_strip_photo)
 
@@ -735,7 +761,6 @@ class Camera360Kiosk:
                 self.root.after(0, lambda: self._on_recording_done(None, err_msg))
 
         threading.Thread(target=worker, daemon=True).start()
-        self._tick_recording_progress()
 
     def _record_via_gopro(self, duration):
         self.camera.start_video_recording()
@@ -766,16 +791,6 @@ class Camera360Kiosk:
         out.release()
         self.video_frames = []
         return raw_path
-
-    def _tick_recording_progress(self):
-        if self.state != STATE_RECORDING:
-            return
-        duration = self.config["kiosk"]["spin_duration_seconds"]
-        elapsed = time.time() - self._recording_start
-        remaining = max(0, duration - elapsed)
-        self.recording_label.config(text=f"GIRANDO... {int(remaining) + 1:02d}s")
-        if remaining > 0:
-            self.root.after(200, self._tick_recording_progress)
 
     def _on_recording_done(self, raw_path, error):
         if error:
@@ -818,32 +833,138 @@ class Camera360Kiosk:
         self._set_state(STATE_PREVIEW)
         self._start_preview_playback(final_path)
 
+    # --- fluxo do mosaico (PixelBloco): foto -> peças -> prévia -> guia PDF ---
+
+    def start_mosaic_session(self):
+        if self.state != STATE_IDLE or "mosaic" not in self.modules:
+            return
+        try:
+            mosaic.check_stock(self.config["mosaic"]["size"], mosaic.load_palette())
+        except mosaic.MosaicError as e:
+            messagebox.showerror("Mosaico", str(e))
+            return
+        self._mode = MODE_MOSAIC
+        self._caption = "Olhe para a câmera"
+        self._countdown_value = self.config["kiosk"]["countdown_seconds"]
+        self._set_state(STATE_COUNTDOWN)
+        self._tick_countdown()
+
+    def _capture_mosaic_photo(self):
+        self._capture_text = "SORRIA!"
+        self._set_state(STATE_CAPTURING)
+
+        def worker():
+            try:
+                image = self._grab_photo()
+                self.root.after(0, lambda: self._on_mosaic_photo(image, None))
+            except Exception as e:
+                err_msg = str(e)
+                self.root.after(0, lambda: self._on_mosaic_photo(None, err_msg))
+
+        threading.Thread(target=worker, daemon=True).start()
+
+    def _on_mosaic_photo(self, image, error):
+        if error:
+            messagebox.showerror("Erro", f"Falha ao tirar a foto: {error}")
+            self._set_state(STATE_IDLE)
+            return
+        self._mosaic_photo = image
+        self.root.after(700, self._process_mosaic)     # deixa o flash aparecer
+
+    def _process_mosaic(self):
+        if self.state != STATE_CAPTURING or self._mode != MODE_MOSAIC:
+            return
+        self._set_state(STATE_PROCESSING)
+        photo, settings = self._mosaic_photo, dict(self.config["mosaic"])
+
+        def worker():
+            try:
+                result = mosaic.convert(photo, size=settings["size"], palette=mosaic.load_palette(),
+                                        dithering=settings["dithering"], face_zoom=settings["face_zoom"])
+                art = mosaic.render_preview(result, 960)
+                self.root.after(0, lambda: self._on_mosaic_done(result, art, None))
+            except Exception as e:
+                err_msg = str(e)
+                self.root.after(0, lambda: self._on_mosaic_done(None, None, err_msg))
+
+        threading.Thread(target=worker, daemon=True).start()
+
+    def _on_mosaic_done(self, result, art, error):
+        if error:
+            messagebox.showerror("Erro", f"Falha ao montar o mosaico: {error}")
+            self._set_state(STATE_IDLE)
+            return
+        self._mosaic, self._mosaic_art = result, art
+        self._set_state(STATE_PREVIEW)
+        self.root.update_idletasks()
+        self._blit_frame(cv2.cvtColor(np.array(art), cv2.COLOR_RGB2BGR), self.preview_video_label)
+
+    def _save_mosaic_guide(self):
+        """Convidado aprovou: gera o guia PDF, guarda a imagem e baixa o estoque."""
+        self._processing_kind = "guide"
+        self._set_state(STATE_PROCESSING)
+        result, art = self._mosaic, self._mosaic_art
+        settings = dict(self.config["mosaic"])
+        event = event_manager.get_active_event(self.events_data) or {}
+        title = self.config.get("brand_name") or product.current()["name"]
+
+        def worker():
+            try:
+                stamp = time.strftime("%Y%m%d_%H%M%S")
+                path = os.path.join(OUTPUT_DIR, f"mosaico_{stamp}.pdf")
+                mosaic.build_guide(result, path, title=title, event_name=event.get("name", ""))
+                art.save(os.path.join(OUTPUT_DIR, f"mosaico_{stamp}.png"))
+                if settings["deduct_stock"]:
+                    mosaic.save_palette(mosaic.deduct_stock(mosaic.load_palette(), result.counts))
+                self.root.after(0, lambda: self._on_guide_done(path, None))
+            except Exception as e:
+                err_msg = str(e)
+                self.root.after(0, lambda: self._on_guide_done(None, err_msg))
+
+        threading.Thread(target=worker, daemon=True).start()
+
+    def _on_guide_done(self, path, error):
+        if error:
+            messagebox.showerror("Erro", f"Falha ao gerar o guia: {error}")
+            self._set_state(STATE_IDLE)
+            return
+        self._final_media_path = path
+        self._tag_capture_with_location(path)
+        self._set_state(STATE_DONE)
+        info = (f"{self._mosaic.total} peças em {len(self._mosaic.colors)} cores  ·  "
+                f"{self._mosaic.side_cm:.0f} x {self._mosaic.side_cm:.0f} cm\n"
+                "A equipe já pode imprimir o guia de montagem.")
+        self.done_screen.set_result(self._mosaic_art, info)
+        idle_timeout = self.config["kiosk"]["idle_timeout_seconds"]
+        self.done_screen.start_reset_countdown(idle_timeout)
+        if self._qr_reset_job is not None:
+            self.root.after_cancel(self._qr_reset_job)
+        self._qr_reset_job = self.root.after(idle_timeout * 1000, self._reset_to_idle)
+
+    def _open_guide(self):
+        if self._final_media_path and os.path.isfile(self._final_media_path):
+            try:
+                os.startfile(os.path.abspath(self._final_media_path))
+            except OSError as e:
+                messagebox.showerror("Guia", f"Não foi possível abrir o PDF: {e}")
+
+    def _build_done_screen(self):
+        self.done_screen = guest_screens.MosaicDoneScreen(self.container, self._reset_to_idle, self._open_guide)
+        self._add_screen("done", self.done_screen)
+
     # --- tela de processamento -------------------------------------------
 
     def _build_processing_screen(self):
-        screen = tk.Frame(self.container, bg=BG_ROOT)
-        self._add_screen("processing", screen)
-        center = tk.Frame(screen, bg=BG_ROOT)
-        center.place(relx=0.5, rely=0.5, anchor="center")
-        tk.Label(center, text="Preparando seu vídeo...", font=("Segoe UI", 24, "bold"),
-                 bg=BG_ROOT, fg=FG_TEXT).pack(pady=(0, 8))
-        tk.Label(center, text="Isso leva só alguns segundos", font=("Segoe UI", 13),
-                 bg=BG_ROOT, fg=FG_MUTED).pack()
+        self.processing_screen = guest_screens.ProcessingScreen(self.container)
+        self._add_screen("processing", self.processing_screen)
 
     # --- tela de prévia (reprodução do vídeo final) -----------------------
 
     def _build_preview_screen(self):
-        screen = tk.Frame(self.container, bg=BG_PREVIEW)
-        self._add_screen("preview", screen)
-        self.preview_video_label = tk.Label(screen, bg=BG_PREVIEW)
-        self.preview_video_label.pack(fill=tk.BOTH, expand=True)
-
-        controls = tk.Frame(screen, bg="#1c1c1e")
-        controls.place(relx=0.5, rely=0.92, anchor="center")
-        PillButton(controls, text="Refazer", icon="refresh", variant="ghost",
-                   width=180, height=52, command=self._preview_retry).pack(side=tk.LEFT, padx=8, pady=8)
-        PillButton(controls, text="Continuar", icon="play", variant="primary",
-                   width=220, height=52, command=self._preview_continue).pack(side=tk.LEFT, padx=8, pady=8)
+        self.preview_screen = guest_screens.PreviewScreen(
+            self.container, self._preview_retry, self._preview_continue)
+        self._add_screen("preview", self.preview_screen)
+        self.preview_video_label = self.preview_screen.video_label
 
     def _start_preview_playback(self, path):
         self._preview_cap = cv2.VideoCapture(path)
@@ -903,32 +1024,23 @@ class Camera360Kiosk:
 
     def _preview_continue(self):
         self._stop_preview_playback()
+        if self._mode == MODE_MOSAIC:
+            self._save_mosaic_guide()
+            return
         self._show_qr(self._final_media_path)
 
     # --- tela de QR code ---------------------------------------------------
 
     def _build_qr_screen(self):
-        screen = tk.Frame(self.container, bg=BG_ROOT)
-        self._add_screen("qr", screen)
-        center = tk.Frame(screen, bg=BG_ROOT)
-        center.place(relx=0.5, rely=0.5, anchor="center")
-        self.qr_title_label = tk.Label(center, text="Escaneie para baixar seu vídeo!", font=("Segoe UI", 22, "bold"),
-                                       bg=BG_ROOT, fg=FG_TEXT)
-        self.qr_title_label.pack(pady=(0, 20))
-        self.qr_image_label = tk.Label(center, bg=BG_ROOT)
-        self.qr_image_label.pack()
-        self.qr_status_label = tk.Label(center, text="", font=("Segoe UI", 12),
-                                         bg=BG_ROOT, fg=FG_MUTED)
-        self.qr_status_label.pack(pady=(16, 20))
-        PillButton(center, text="Começar de novo", icon="camera", variant="primary",
-                   width=260, height=56, command=self._reset_to_idle).pack()
+        self.qr_screen = guest_screens.QrScreen(self.container, self._reset_to_idle)
+        self._add_screen("qr", self.qr_screen)
 
     def _show_qr(self, video_path):
         self._set_state(STATE_QR)
         what = "sua tirinha" if self._mode == MODE_STRIP else "seu vídeo"
-        self.qr_title_label.config(text=f"Escaneie para baixar {what}!")
-        self.qr_image_label.config(image="")
-        self.qr_status_label.config(text="Gerando QR code...")
+        self.qr_screen.set_title(f"Escaneie para baixar {what}!")
+        self.qr_screen.set_qr(None)
+        self.qr_screen.set_status("")
 
         def worker():
             try:
@@ -943,13 +1055,12 @@ class Camera360Kiosk:
 
     def _display_qr(self, qr_img, url_or_error):
         if qr_img is None:
-            self.qr_status_label.config(text=f"Erro ao gerar QR: {url_or_error}")
+            self.qr_screen.set_status(f"Erro ao gerar QR: {url_or_error}")
             return
-        photo = ImageTk.PhotoImage(qr_img)
-        self.qr_image_label.config(image=photo)
-        self.qr_image_label.image = photo
-        self.qr_status_label.config(text=url_or_error)
+        self.qr_screen.set_qr(qr_img)
+        self.qr_screen.set_status(url_or_error)
         idle_timeout = self.config["kiosk"]["idle_timeout_seconds"]
+        self.qr_screen.start_reset_countdown(idle_timeout)
         if self._qr_reset_job is not None:
             self.root.after_cancel(self._qr_reset_job)
         self._qr_reset_job = self.root.after(idle_timeout * 1000, self._reset_to_idle)
@@ -979,7 +1090,8 @@ class Camera360Kiosk:
         timing_card = Card(body)
         timing_card.pack(fill=tk.X, pady=(0, 12))
         t = timing_card.content
-        ttk.Label(t, text="Giro e totem", style="BrandCard.TLabel").grid(row=0, column=0, columnspan=4, sticky="w", pady=(0, 8))
+        self.settings_timing_title = ttk.Label(t, text="Totem", style="BrandCard.TLabel")
+        self.settings_timing_title.grid(row=0, column=0, columnspan=4, sticky="w", pady=(0, 8))
         ttk.Label(t, text="Contagem (s)", style="MutedCard.TLabel").grid(row=1, column=0, sticky="w", padx=(0, 6))
         self.settings_countdown_entry = ttk.Entry(t, style="Dark.TEntry", width=8)
         self.settings_countdown_entry.grid(row=1, column=1, padx=(0, 20))
@@ -1063,34 +1175,60 @@ class Camera360Kiosk:
         self.video_settings_apply_btn.grid(row=3, column=0, columnspan=2, pady=(10, 0), sticky="w")
         self.video_settings_apply_btn.set_state("disabled")
 
-        # (cartão, é só do módulo Giro 360°?) - _layout_settings_cards esconde os do 360
-        # quando a licença não libera esse módulo
-        self._settings_cards = [(timing_card, False), (motor_card, True), (speed_card, True),
-                                (music_card, True), (gopro_card, True)]
+        # --- Mosaico (PixelBloco) ---
+        mosaic_card = Card(body)
+        mosaic_card.pack(fill=tk.X, pady=(0, 12))
+        mz = mosaic_card.content
+        ttk.Label(mz, text="Mosaico de blocos de montar", style="BrandCard.TLabel").grid(
+            row=0, column=0, columnspan=3, sticky="w", pady=(0, 8))
+        ttk.Label(mz, text="Tamanho (peças)", style="MutedCard.TLabel").grid(row=1, column=0, sticky="w", padx=(0, 8))
+        self.settings_mosaic_size = ttk.Combobox(
+            mz, state="readonly", style="Dark.TCombobox", width=18,
+            values=[f"{n}x{n} · {n * mosaic.STUD_CM:.0f} cm" for n in mosaic.SIZES])
+        self.settings_mosaic_size.grid(row=1, column=1, sticky="w")
+        self.settings_mosaic_flags = {}
+        for row, (key, label) in enumerate((("face_zoom", "Aproximar no rosto"),
+                                            ("dithering", "Pontilhado (suaviza degradês)"),
+                                            ("deduct_stock", "Dar baixa no estoque ao gerar o guia")), start=2):
+            var = tk.BooleanVar()
+            ttk.Checkbutton(mz, text=label, variable=var, style="Dark.TCheckbutton").grid(
+                row=row, column=0, columnspan=3, sticky="w", pady=(6, 0))
+            self.settings_mosaic_flags[key] = var
+        PillButton(mz, text="Cores e estoque de peças", icon="template", variant="ghost", width=250, height=38,
+                   bg=BG_CARD, command=lambda: mosaic_ui.PaletteEditor(self.root)).grid(
+            row=5, column=0, columnspan=2, sticky="w", pady=(12, 0))
+
+        # (cartão, módulo que precisa estar liberado - None = sempre aparece)
+        self._settings_cards = [(timing_card, None), (mosaic_card, "mosaic"), (motor_card, "video360"),
+                                (speed_card, "video360"), (music_card, "video360"), (gopro_card, "video360")]
 
         # --- ações ---
         actions = tk.Frame(body, bg=BG_ROOT)
         actions.pack(fill=tk.X, pady=(4, 0))
         self._settings_actions = actions
-        PillButton(actions, text="Salvar configurações", icon="calendar", variant="primary",
+        PillButton(actions, bg=BG_ROOT, text="Salvar configurações", icon="calendar", variant="primary",
                    width=220, height=48, command=self._save_settings).pack(side=tk.LEFT)
-        PillButton(actions, text="Eventos", icon="camera", variant="ghost",
+        PillButton(actions, bg=BG_ROOT, text="Eventos", icon="camera", variant="ghost",
                    width=160, height=48, command=lambda: self._set_state(STATE_EVENTS)).pack(side=tk.LEFT, padx=8)
-        PillButton(actions, text="Templates", icon="camera", variant="ghost",
-                   width=170, height=48, command=lambda: self._set_state(STATE_STRIP_EDITOR)).pack(side=tk.LEFT, padx=8)
-        PillButton(actions, text="Abrir pasta de mídia", icon="folder", variant="ghost",
-                   width=200, height=48, command=self.open_media_folder).pack(side=tk.LEFT, padx=8)
-        PillButton(actions, text="Sair do totem", icon="power", variant="danger",
+        self.templates_button = PillButton(
+            actions, bg=BG_ROOT, text="Templates", icon="template", variant="ghost", width=170, height=48,
+            command=lambda: self._set_state(STATE_STRIP_EDITOR))
+        self.templates_button.pack(side=tk.LEFT, padx=8)
+        self.media_button = PillButton(actions, bg=BG_ROOT, text="Abrir pasta de mídia", icon="folder", variant="ghost",
+                                       width=220, height=48, command=self.open_media_folder)
+        self.media_button.pack(side=tk.LEFT, padx=8)
+        PillButton(actions, bg=BG_ROOT, text="Sair do totem", icon="power", variant="danger",
                    width=180, height=48, command=self.on_close).pack(side=tk.RIGHT)
 
     def _layout_settings_cards(self):
         """Motor, câmera lenta, música, vídeo da GoPro e a duração do giro só
         fazem sentido com o módulo Giro 360° liberado."""
         has_video = "video360" in self.modules
-        for card, _only_video in self._settings_cards:
+        self.settings_timing_title.config(text="Giro e totem" if has_video else "Totem")
+        for card, _module in self._settings_cards:
             card.pack_forget()
-        for card, only_video in self._settings_cards:
-            if has_video or not only_video:
+        for card, module in self._settings_cards:
+            if module is None or module in self.modules:
                 card.pack(fill=tk.X, pady=(0, 12), before=self._settings_actions)
         if has_video:
             self.settings_spin_label.grid()
@@ -1128,6 +1266,11 @@ class Camera360Kiosk:
         self.settings_music_entry.delete(0, tk.END)
         self.settings_music_entry.insert(0, self.config.get("music_path") or "")
 
+        mz = self.config["mosaic"]
+        self.settings_mosaic_size.current(mosaic.SIZES.index(mz["size"]) if mz["size"] in mosaic.SIZES else 1)
+        for key, var in self.settings_mosaic_flags.items():
+            var.set(bool(mz.get(key)))
+
     def _browse_music_file(self):
         path = filedialog.askopenfilename(
             title="Escolher música de fundo",
@@ -1156,6 +1299,11 @@ class Camera360Kiosk:
             self.config["speed_profile"] = profile
 
             self.config["music_path"] = self.settings_music_entry.get().strip()
+
+            if self.settings_mosaic_size.current() >= 0:
+                self.config["mosaic"]["size"] = mosaic.SIZES[self.settings_mosaic_size.current()]
+            for key, var in self.settings_mosaic_flags.items():
+                self.config["mosaic"][key] = var.get()
         except ValueError as e:
             messagebox.showerror("Configurações", f"Valor inválido: {e}")
             return

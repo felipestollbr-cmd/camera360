@@ -7,20 +7,52 @@ vitalícia) e vendas (manuais ou via Stripe Checkout). O Camera360 desktop
 consulta essa plataforma pra validar a licença antes de rodar
 (`license_client.py` no projeto `camera_360/`).
 
-## Módulos (Giro 360° / Photobooth)
+## Módulos (um por produto)
 
-O Camera360 são dois programas separados - **Giro360** (módulo Giro 360°) e
-**FotoCabine** (módulo Photobooth) - e cada licença libera um deles ou **os dois**
-(`License.modules`: `360` / `photobooth` / `both`). Cada programa só abre se a
-licença incluir o módulo dele (a licença "ambos" abre os dois). O super admin
-define, por vendedor, o que ele pode licenciar (checkboxes ao criar o
-vendedor e na lista de vendedores - o vendedor só vende o que comprou do
-super admin); ao emitir cada licença, o vendedor escolhe entre os módulos
-liberados pra ele, e isso é validado no servidor. Trocar os módulos de um
-vendedor só vale pras novas emissões: licenças já vendidas não mudam. A API
-(`/api/v1/license/activate` e `/validate`) devolve `modules`
-(`["video360"]`, `["photobooth"]` ou os dois), que o app usa pra mostrar só
-o que está licenciado. Licenças antigas (sem módulo) viram `both`.
+São três programas separados - **Giro360**, **FotoCabine** e **PixelBloco** - e
+cada licença libera um, dois ou os três (`License.modules` guarda as chaves
+separadas por vírgula: `360`, `photobooth`, `mosaic`). Cada programa só abre se
+a licença incluir o módulo dele. O super admin define, por vendedor, o que ele
+pode licenciar (o vendedor só vende o que comprou do super admin); ao emitir
+cada licença, o vendedor marca os produtos, e isso é validado no servidor.
+Trocar os produtos de um vendedor só vale pras novas emissões: licenças já
+vendidas não mudam. A API (`/api/v1/license/activate` e `/validate`) devolve
+`modules` (ids do app: `video360`, `photobooth`, `mosaic`). Licenças antigas
+"ambos" foram convertidas para `360,photobooth` (migração 0003).
+
+## Site FestaBooth e venda direta (`storefront/`)
+
+O mesmo projeto Django serve o site público na raiz (`/`), o painel em
+`/painel/` e a API de licença em `/api/v1/` (sem mudança para os programas).
+
+- Páginas: início, uma por produto, preços, baixar, revenda, ajuda, termos e
+  privacidade (**os dois últimos são rascunhos: revisar com um advogado**).
+- Venda direta: criar conta → escolher plano → Mercado Pago → licença criada e
+  enviada por e-mail → "Minha conta" (chave, renovar, trocar de computador 1x a
+  cada 30 dias).
+- Super admin: **Preços do site** (`/gestao/precos/`; sem preço, o plano aparece
+  como "Em breve") e **Revendas** (`/gestao/revendedores/`).
+
+### Mercado Pago
+
+No painel de desenvolvedores crie a aplicação, preencha no `.env`
+`MERCADOPAGO_ACCESS_TOKEN` e `MERCADOPAGO_WEBHOOK_SECRET`, e cadastre o webhook
+de pagamentos em `https://SEU_DOMINIO/pagamentos/mercadopago/webhook`. O pedido
+só é liberado depois que o servidor consulta o pagamento na API (valor, moeda e
+referência conferidos). Teste primeiro com as credenciais de teste.
+
+Para testar localmente sem Mercado Pago: `DEBUG=true` e
+`STORE_ALLOW_FAKE_PAYMENT=true` mostram o botão "Simular pagamento". Com
+`DEBUG=false` esse botão não funciona.
+
+### Antes de publicar
+
+`DEBUG=false`, `SECRET_KEY` própria, Postgres, HTTPS, SMTP para os e-mails,
+links dos instaladores (`DOWNLOAD_URL_*`), contato, textos legais e um limite de
+tentativas de login (no proxy/firewall).
+
+Testes: `venv\Scripts\python manage.py test storefront` e, com o servidor no ar,
+`venv\Scripts\python _e2e_test.py` (cria dados de teste no banco local).
 
 ## Rodar localmente (dev, sem Docker)
 
@@ -33,7 +65,7 @@ venv\Scripts\python manage.py runserver 8000
 ```
 
 Sem `DATABASE_NAME` no ambiente, usa SQLite automaticamente (mais rápido
-pra testar). Acesse `http://localhost:8000/accounts/login/`.
+pra testar). Acesse `http://localhost:8000/` (site) ou `/accounts/login/` (entrar).
 
 ## Rodar com Docker (Postgres de verdade)
 

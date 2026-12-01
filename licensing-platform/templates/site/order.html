@@ -1,0 +1,30 @@
+{% extends "site/base.html" %}
+{% block title %}Pedido {{ order.short_id }}{% endblock %}
+{% block content %}
+<section>
+    <div class="narrow">
+        <h2>Pedido {{ order.short_id }}</h2>
+        <div class="card center">
+            <p>{{ order.get_package_display }} · {{ order.get_plan_type_display }} · R$ {{ order.amount }}</p>
+            <p><span class="tag {% if order.status == 'paid' %}ok{% elif order.status != 'pending' %}bad{% endif %}">{{ order.get_status_display }}</span></p>
+            {% if order.status == "paid" and order.license %}
+                <h3>{% if order.renews %}Licença renovada!{% else %}Sua chave de licença{% endif %}</h3>
+                <p><code class="key">{{ order.license.license_key }}</code></p>
+                <p><a class="btn" href="{% url 'site:account' %}">Ir para Minha conta</a></p>
+            {% elif order.status == "pending" %}
+                {% if mode == "fake" %}
+                    <div class="notice">Ambiente de teste: nenhum valor é cobrado.</div>
+                    <form method="post" action="{% url 'site:fake-payment' order.public_id %}">{% csrf_token %}
+                        <button class="btn" type="submit">Simular pagamento aprovado</button></form>
+                {% else %}
+                    <p>Assim que o pagamento for confirmado, a chave aparece aqui e em "Minha conta". Pix costuma confirmar em instantes; boleto pode levar até alguns dias úteis.</p>
+                    <p><a class="btn ghost" href="{% url 'site:order' order.public_id %}">Atualizar</a></p>
+                {% endif %}
+            {% else %}
+                <p>Este pedido não gerou licença.</p>
+                <p><a class="btn" href="{% url 'site:pricing' %}">Ver preços</a></p>
+            {% endif %}
+        </div>
+    </div>
+</section>
+{% endblock %}

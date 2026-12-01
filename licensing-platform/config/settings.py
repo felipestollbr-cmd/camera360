@@ -23,6 +23,7 @@ INSTALLED_APPS = [
     'rest_framework',
     'accounts',
     'licensing',
+    'storefront',
 ]
 
 MIDDLEWARE = [
@@ -49,6 +50,7 @@ TEMPLATES = [
                 'django.contrib.auth.context_processors.auth',
                 'django.contrib.messages.context_processors.messages',
                 'licensing.context_processors.branding',
+                'storefront.context_processors.site_info',
             ],
         },
     },
@@ -102,7 +104,7 @@ DEFAULT_AUTO_FIELD = 'django.db.models.BigAutoField'
 
 LOGIN_URL = 'accounts:login'
 LOGIN_REDIRECT_URL = 'licensing:dashboard'
-LOGOUT_REDIRECT_URL = 'accounts:login'
+LOGOUT_REDIRECT_URL = 'site:home'
 
 REST_FRAMEWORK = {
     'DEFAULT_AUTHENTICATION_CLASSES': [],
@@ -116,3 +118,33 @@ STRIPE_WEBHOOK_SECRET = os.environ.get("STRIPE_WEBHOOK_SECRET", "")
 # URL pública da plataforma - usada pra montar os links de sucesso/cancelamento
 # do Stripe Checkout (precisa ser acessível de fora, não localhost em produção).
 SITE_BASE_URL = os.environ.get("SITE_BASE_URL", "http://localhost:8000")
+
+# --- site FestaBooth (venda direta) ---------------------------------------------
+# Mercado Pago: Access Token e "assinatura secreta" do webhook (painel de
+# desenvolvedores). Sem o token, o site mostra os preços mas não cobra.
+MERCADOPAGO_ACCESS_TOKEN = os.environ.get("MERCADOPAGO_ACCESS_TOKEN", "")
+MERCADOPAGO_WEBHOOK_SECRET = os.environ.get("MERCADOPAGO_WEBHOOK_SECRET", "")
+# Só desenvolvimento: botão "simular pagamento" (exige DEBUG ligado e nenhum token).
+STORE_ALLOW_FAKE_PAYMENT = os.environ.get("STORE_ALLOW_FAKE_PAYMENT", "false").lower() == "true"
+
+# Endereços dos instaladores (armazenamento externo, ex.: S3). Vazio = "em breve".
+DOWNLOAD_URLS = {
+    "giro360": os.environ.get("DOWNLOAD_URL_GIRO360", ""),
+    "fotocabine": os.environ.get("DOWNLOAD_URL_FOTOCABINE", ""),
+    "pixelbloco": os.environ.get("DOWNLOAD_URL_PIXELBLOCO", ""),
+}
+CONTACT_EMAIL = os.environ.get("CONTACT_EMAIL", "")
+CONTACT_WHATSAPP = os.environ.get("CONTACT_WHATSAPP", "")   # só números, com DDI e DDD
+
+# E-mail: sem servidor SMTP configurado, as mensagens aparecem no console.
+EMAIL_HOST = os.environ.get("EMAIL_HOST", "")
+if EMAIL_HOST:
+    EMAIL_BACKEND = "django.core.mail.backends.smtp.EmailBackend"
+    EMAIL_PORT = int(os.environ.get("EMAIL_PORT", "587"))
+    EMAIL_HOST_USER = os.environ.get("EMAIL_HOST_USER", "")
+    EMAIL_HOST_PASSWORD = os.environ.get("EMAIL_HOST_PASSWORD", "")
+    EMAIL_USE_TLS = os.environ.get("EMAIL_USE_TLS", "true").lower() == "true"
+else:
+    EMAIL_BACKEND = "django.core.mail.backends.console.EmailBackend"
+DEFAULT_FROM_EMAIL = os.environ.get("DEFAULT_FROM_EMAIL", "FestaBooth <nao-responda@festabooth.local>")
+

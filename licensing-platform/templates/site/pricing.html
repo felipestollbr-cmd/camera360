@@ -1,0 +1,17 @@
+{% extends "site/base.html" %}
+{% block title %}Preços{% endblock %}
+{% block content %}
+<section>
+    <div class="wrap">
+        <h2>Preços</h2>
+        <p class="lead">Diária, mensal, anual ou vitalícia. Cada licença vale para um computador e o prazo começa na primeira ativação.</p>
+        {% for package, label, prices in table %}
+        <div class="price-block">
+            <h3>{{ label }}</h3>
+            {% include "site/_price_cards.html" %}
+        </div>
+        {% endfor %}
+        <p class="center muted">Vai revender? Conheça as <a href="{% url 'site:reseller' %}">condições de revendedor</a>.</p>
+    </div>
+</section>
+{% endblock %}

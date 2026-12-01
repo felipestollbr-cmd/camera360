@@ -1,0 +1,48 @@
+{% extends "site/base.html" %}
+{% load static %}
+{% block title %}{{ product.name }} - {{ product.tagline }}{% endblock %}
+{% block description %}{{ product.summary }}{% endblock %}
+{% block content %}
+<div class="hero" style="background: radial-gradient(900px 480px at 10% 0%, {{ product.color }}aa 0%, transparent 60%), radial-gradient(800px 460px at 95% 100%, {{ product.color2 }}99 0%, transparent 60%), #150d2e;">
+    <div class="wrap">
+        <img class="app-icon" src="{% static product.icon %}" alt="" width="112" height="112">
+        <div class="kicker">{{ product.name }} · {{ product.tagline }}</div>
+        <h1>{{ product.headline }}</h1>
+        <p>{{ product.summary }}</p>
+        <div class="actions">
+            <a class="btn light" href="#planos">Ver planos</a>
+            {% if download_url %}<a class="btn outline-light" href="{{ download_url }}">Baixar para Windows</a>{% endif %}
+        </div>
+    </div>
+</div>
+
+<section>
+    <div class="wrap">
+        <h2>O que o {{ product.name }} faz</h2>
+        <p class="lead">Recursos disponíveis hoje.</p>
+        <div class="grid">
+            {% for title, text in product.features %}<div class="card"><h3>{{ title }}</h3><p>{{ text }}</p></div>{% endfor %}
+        </div>
+        {% if product.slug == "pixelbloco" %}
+        <img class="showcase" style="margin-top:40px" src="{% static 'site/img/mosaico-exemplo.png' %}" alt="Exemplo de mosaico gerado a partir de um retrato ilustrado" width="420" height="420">
+        <p class="center muted">Exemplo gerado a partir de um retrato ilustrado. As peças não acompanham o programa.</p>
+        {% endif %}
+    </div>
+</section>
+
+<section class="soft">
+    <div class="wrap">
+        <h2>Do que você precisa</h2>
+        <p class="lead">O programa não inclui equipamentos.</p>
+        <ul class="checks">{% for item in product.needs %}<li>{{ item }}</li>{% endfor %}</ul>
+    </div>
+</section>
+
+<section id="planos">
+    <div class="wrap">
+        <h2>Planos do {{ product.name }}</h2>
+        <p class="lead">Cada licença vale para um computador.</p>
+        {% include "site/_price_cards.html" %}
+    </div>
+</section>
+{% endblock %}

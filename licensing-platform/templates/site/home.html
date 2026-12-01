@@ -1,0 +1,61 @@
+{% extends "site/base.html" %}
+{% load static %}
+{% block content %}
+<div class="hero">
+    <div class="wrap">
+        <div class="kicker">Festas · casamentos · eventos</div>
+        <h1>Transforme sua cabine na atração da festa</h1>
+        <p>Três programas para quem trabalha com eventos: vídeos 360°, tirinhas de fotos e retratos em blocos de montar.</p>
+        <div class="actions">
+            <a class="btn" href="{% url 'site:pricing' %}">Ver preços</a>
+            <a class="btn outline-light" href="#produtos">Conhecer os programas</a>
+        </div>
+    </div>
+</div>
+
+<section id="produtos">
+    <div class="wrap">
+        <h2>Escolha a experiência</h2>
+        <p class="lead">Cada programa é instalado separadamente. Compre um ou o pacote com os três.</p>
+        <div class="grid">
+            {% for p in products %}
+            <article class="card product-card" style="--c: {{ p.color }}">
+                <img src="{% static p.icon %}" alt="Ícone do {{ p.name }}" width="72" height="72">
+                <h3>{{ p.name }}</h3>
+                <p><strong>{{ p.tagline }}.</strong> {{ p.summary }}</p>
+                <a class="btn ghost small" href="{% url 'site:product' p.slug %}">Saiba mais</a>
+            </article>
+            {% endfor %}
+        </div>
+    </div>
+</section>
+
+<section class="soft">
+    <div class="wrap">
+        <h2>Do clique à lembrança</h2>
+        <p class="lead">O convidado usa sozinho, na tela do totem.</p>
+        <div class="grid steps">
+            <div class="card"><h3>Capture</h3><p>Contagem grande na tela, com câmera GoPro, DSLR compatível ou webcam.</p></div>
+            <div class="card"><h3>Personalize</h3><p>Molduras, textos e logo de cada evento, com a cor da sua marca.</p></div>
+            <div class="card"><h3>Entregue</h3><p>QR code para baixar pelo celular na rede do evento, ou o guia de montagem do mosaico.</p></div>
+        </div>
+    </div>
+</section>
+
+<section>
+    <div class="wrap">
+        <h2>Algo que a festa leva montado</h2>
+        <p class="lead">No PixelBloco, a foto vira um mosaico de peças que você monta com as cores que tem em estoque.</p>
+        <img class="showcase" src="{% static 'site/img/mosaico-exemplo.png' %}" alt="Exemplo de mosaico gerado a partir de um retrato ilustrado" width="420" height="420">
+        <p class="center muted">Exemplo gerado a partir de um retrato ilustrado.</p>
+    </div>
+</section>
+
+<section class="cta">
+    <div class="wrap">
+        <h2>Trabalha com revenda?</h2>
+        <p>Compre créditos de licença com condições de revendedor e atenda seus clientes com a sua própria marca.</p>
+        <a class="btn light" href="{% url 'site:reseller' %}">Quero ser revendedor</a>
+    </div>
+</section>
+{% endblock %}

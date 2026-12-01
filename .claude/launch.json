@@ -1,0 +1,11 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "festabooth-site",
+      "runtimeExecutable": "licensing-platform/venv/Scripts/python.exe",
+      "runtimeArgs": ["licensing-platform/manage.py", "runserver", "8000"],
+      "port": 8000
+    }
+  ]
+}

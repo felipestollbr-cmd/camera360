@@ -1,0 +1,28 @@
+{% extends "site/base.html" %}
+{% block title %}Ajuda{% endblock %}
+{% block content %}
+<section>
+    <div class="prose">
+        <h2>Perguntas frequentes</h2>
+        <details><summary>Preciso de internet no evento?</summary>
+            <p>Sim. O programa valida a licença pela internet quando abre e de tempos em tempos durante o uso. Sem conexão, ele aguarda na tela de ativação.</p></details>
+        <details><summary>Em quantos computadores posso usar?</summary>
+            <p>Cada licença vale para um computador de cada vez. Em "Minha conta" você pode liberar o computador atual para ativar em outro, uma vez a cada 30 dias.</p></details>
+        <details><summary>Quando o prazo começa a contar?</summary>
+            <p>Na primeira ativação da chave, não na data da compra.</p></details>
+        <details><summary>Como o convidado recebe a foto ou o vídeo?</summary>
+            <p>Por QR code. O celular precisa estar na mesma rede Wi-Fi do computador da cabine.</p></details>
+        <details><summary>Quais câmeras funcionam?</summary>
+            <p>GoPro por Wi-Fi, webcams e câmeras DSLR compatíveis com a biblioteca gphoto2. Algumas DSLR exigem trocar o driver USB, conforme o arquivo "Leia-me" que acompanha a instalação.</p></details>
+        <details><summary>As peças do PixelBloco vêm junto?</summary>
+            <p>Não. O programa gera o mosaico e o guia de montagem; as peças e placas de base são compradas à parte.</p></details>
+        <details><summary>Existe versão para iPad ou Android?</summary>
+            <p>Ainda não. Hoje os programas são para Windows 10 e 11.</p></details>
+        {% if contact_email or contact_whatsapp %}
+        <p style="margin-top:28px">Não achou a resposta?
+            {% if contact_email %}Escreva para <a href="mailto:{{ contact_email }}">{{ contact_email }}</a>.{% endif %}
+            {% if contact_whatsapp %}Ou chame no <a href="https://wa.me/{{ contact_whatsapp }}" rel="noopener">WhatsApp</a>.{% endif %}</p>
+        {% endif %}
+    </div>
+</section>
+{% endblock %}

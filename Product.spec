@@ -28,6 +28,8 @@ iolibs = [(str(p), "gphoto2/libgphoto2/iolibs") for p in (native / "gphoto2_ioli
 
 # Ícones/logos do produto (usados na splash).
 assets = [(str(p), "assets") for p in (project / "assets").glob(f"{info['id']}*")]
+if info["id"] == "pixelbloco":  # detector de rosto usado no enquadramento do mosaico
+    assets.append((str(project / "assets" / "haarcascade_frontalface_default.xml"), "assets"))
 
 # FFmpeg "release essentials" (extraído dentro da pasta do projeto, ver
 # gopro_controller.py) - precisa dele de verdade pro live view Wi-Fi da GoPro e
@@ -41,7 +43,7 @@ a = Analysis(
     pathex=[str(project)],
     binaries=flat_dlls,
     datas=camlibs + iolibs + assets,
-    hiddenimports=["gphoto2", "serial", "main", "kiosk_app", "product"],
+    hiddenimports=["gphoto2", "serial", "main", "kiosk_app", "product", "mosaic", "mosaic_ui"],
     hookspath=[],
     excludes=[],
     noarchive=False,

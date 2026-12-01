@@ -10,7 +10,7 @@ def branding(request):
             "brand_logo": vendor.logo,
         }
     return {
-        "brand_name": "Camera360",
-        "brand_color": "#00e0a0",
+        "brand_name": "FestaBooth",
+        "brand_color": "#a78bfa",
         "brand_logo": None,
     }

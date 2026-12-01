@@ -1,0 +1,60 @@
+{% extends "site/base.html" %}
+{% block title %}Minha conta{% endblock %}
+{% block content %}
+<section>
+    <div class="wrap">
+        <h2>Minha conta</h2>
+        <p class="lead">{{ user.get_full_name|default:user.email }}</p>
+
+        <h3>Minhas licenças</h3>
+        <div class="grid">
+            {% for item in cards %}
+            <div class="card">
+                <h3>{{ item.label }}</h3>
+                <p>{{ item.license.get_plan_type_display }} ·
+                    {% if item.license.status != "active" %}<span class="tag bad">Revogada</span>
+                    {% elif item.license.is_expired %}<span class="tag bad">Vencida</span>
+                    {% elif not item.license.is_activated %}<span class="tag">Aguardando ativação</span>
+                    {% else %}<span class="tag ok">Ativa</span>{% endif %}</p>
+                <p style="margin:12px 0"><code class="key">{{ item.license.license_key }}</code></p>
+                <p class="muted">
+                    {% if item.license.expires_at %}Vence em {{ item.license.expires_at|date:"d/m/Y H:i" }}
+                    {% elif item.license.plan_type == "lifetime" %}Sem vencimento
+                    {% else %}O prazo começa na primeira ativação{% endif %}
+                    {% if item.license.hardware_id %}· ativada em um computador{% endif %}</p>
+                {% if item.renew_price %}
+                    <a class="btn small" href="{% url 'site:buy' item.renew_price.id %}?renew={{ item.license.id }}">Renovar (R$ {{ item.renew_price.amount }})</a>
+                {% endif %}
+                {% if item.can_release %}
+                <form method="post" action="{% url 'site:release' item.license.id %}" style="display:inline"
+                      onsubmit="return confirm('Liberar este computador? O programa nele vai parar até outra ativação.');">
+                    {% csrf_token %}<button class="btn ghost small" type="submit">Trocar de computador</button></form>
+                {% endif %}
+            </div>
+            {% empty %}
+            <div class="card"><p>Você ainda não tem licenças.</p><p style="margin-top:12px"><a class="btn small" href="{% url 'site:pricing' %}">Ver preços</a></p></div>
+            {% endfor %}
+        </div>
+
+        <h3 style="margin-top:40px">Programas</h3>
+        <p>{% for p in products %}{% if p.download_url %}<a class="btn ghost small" href="{{ p.download_url }}">Baixar {{ p.name }}</a> {% endif %}{% endfor %}
+           <a href="{% url 'site:downloads' %}">Página de downloads</a></p>
+
+        <h3 style="margin-top:40px">Pedidos</h3>
+        <div class="table-wrap">
+        <table>
+            <tr><th>Pedido</th><th>Produto</th><th>Plano</th><th>Valor</th><th>Situação</th><th>Data</th></tr>
+            {% for order in orders %}
+            <tr>
+                <td><a href="{% url 'site:order' order.public_id %}">{{ order.short_id }}</a></td>
+                <td>{{ order.get_package_display }}</td><td>{{ order.get_plan_type_display }}</td>
+                <td>R$ {{ order.amount }}</td>
+                <td><span class="tag {% if order.status == 'paid' %}ok{% elif order.status != 'pending' %}bad{% endif %}">{{ order.get_status_display }}</span></td>
+                <td>{{ order.created_at|date:"d/m/Y" }}</td>
+            </tr>
+            {% empty %}<tr><td colspan="6">Nenhum pedido.</td></tr>{% endfor %}
+        </table>
+        </div>
+    </div>
+</section>
+{% endblock %}

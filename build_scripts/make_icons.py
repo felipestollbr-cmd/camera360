@@ -99,11 +99,35 @@ def _glyph_fotocabine(mid_color, accent_color):
     return _shadowed(layer)
 
 
+def _glyph_pixelbloco(mid_color, accent_color):
+    """Mosaico 3x3 de peças com pinos (um coração de cores)."""
+    layer = Image.new("RGBA", (SIZE, SIZE), (0, 0, 0, 0))
+    d = ImageDraw.Draw(layer)
+    cell, gap = 188, 26
+    origin = (SIZE - (3 * cell + 2 * gap)) / 2
+    filled = {(0, 0), (2, 0), (0, 1), (1, 1), (2, 1), (1, 2)}   # forma de coração
+    for gy in range(3):
+        for gx in range(3):
+            x, y = origin + gx * (cell + gap), origin + gy * (cell + gap)
+            solid = (gx, gy) in filled
+            base = WHITE if solid else (255, 255, 255, 80)
+            d.rounded_rectangle([x, y, x + cell, y + cell], radius=36, fill=base)
+            pad = 46
+            stud = mid_color if solid else (255, 255, 255, 90)
+            d.ellipse([x + pad, y + pad, x + cell - pad, y + cell - pad], fill=stud)
+    return _shadowed(layer)
+
+
 def build(product_id):
     info = product.PRODUCTS[product_id]
     base = _badge(info["accent"])
     mid, accent = theme.ACCENT2, theme.ACCENT
-    glyph = _glyph_giro360(mid) if product_id == "giro360" else _glyph_fotocabine(mid, accent)
+    if product_id == "giro360":
+        glyph = _glyph_giro360(mid)
+    elif product_id == "fotocabine":
+        glyph = _glyph_fotocabine(mid, accent)
+    else:
+        glyph = _glyph_pixelbloco(mid, accent)
 
     badge = Image.new("RGBA", (SIZE, SIZE), (0, 0, 0, 0))
     badge.paste(base, (0, 0), _rounded_mask(230))

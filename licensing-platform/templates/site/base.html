@@ -1,0 +1,57 @@
+{% load static %}<!DOCTYPE html>
+<html lang="pt-br">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>{% block title %}Programas para cabines de eventos{% endblock %} | {{ site_name }}</title>
+    <meta name="description" content="{% block description %}FestaBooth: programas para cabine 360°, cabine de fotos e mosaico de blocos em festas e eventos.{% endblock %}">
+    <link rel="stylesheet" href="{% static 'site/site.css' %}">
+</head>
+<body>
+<header class="topbar">
+    <div class="wrap">
+        <a class="logo" href="{% url 'site:home' %}"><i></i>{{ site_name }}</a>
+        <nav class="nav">
+            <a href="{% url 'site:product' 'giro360' %}">Giro360</a>
+            <a href="{% url 'site:product' 'fotocabine' %}">FotoCabine</a>
+            <a href="{% url 'site:product' 'pixelbloco' %}">PixelBloco</a>
+            <a href="{% url 'site:pricing' %}">Preços</a>
+            <a href="{% url 'site:downloads' %}">Baixar</a>
+            <a href="{% url 'site:reseller' %}">Revenda</a>
+            <a href="{% url 'site:help' %}">Ajuda</a>
+            {% if user.is_authenticated %}
+                {% if user.is_superuser or user.vendor %}<a href="{% url 'licensing:dashboard' %}">Painel</a>
+                {% else %}<a href="{% url 'site:account' %}">Minha conta</a>{% endif %}
+                <form method="post" action="{% url 'accounts:logout' %}" style="margin:0">{% csrf_token %}
+                    <button class="btn outline-light small" type="submit">Sair</button></form>
+            {% else %}
+                <a class="btn light small" href="{% url 'accounts:login' %}" style="color:#1a1233">Entrar</a>
+            {% endif %}
+        </nav>
+    </div>
+</header>
+{% if messages %}
+<ul class="messages">{% for message in messages %}<li class="{{ message.tags }}">{{ message }}</li>{% endfor %}</ul>
+{% endif %}
+<main>{% block content %}{% endblock %}</main>
+<footer>
+    <div class="wrap">
+        <div><strong>{{ site_name }}</strong>Programas para cabines de festas e eventos.</div>
+        <div><strong>Produtos</strong>
+            <a href="{% url 'site:product' 'giro360' %}">Giro360</a>
+            <a href="{% url 'site:product' 'fotocabine' %}">FotoCabine</a>
+            <a href="{% url 'site:product' 'pixelbloco' %}">PixelBloco</a></div>
+        <div><strong>Comprar</strong>
+            <a href="{% url 'site:pricing' %}">Preços</a>
+            <a href="{% url 'site:reseller' %}">Seja revendedor</a>
+            <a href="{% url 'accounts:login' %}">Entrar</a></div>
+        <div><strong>Suporte</strong>
+            <a href="{% url 'site:help' %}">Ajuda</a>
+            {% if contact_email %}<a href="mailto:{{ contact_email }}">{{ contact_email }}</a>{% endif %}
+            {% if contact_whatsapp %}<a href="https://wa.me/{{ contact_whatsapp }}" rel="noopener">WhatsApp</a>{% endif %}
+            <a href="{% url 'site:terms' %}">Termos de uso</a>
+            <a href="{% url 'site:privacy' %}">Privacidade</a></div>
+    </div>
+</footer>
+</body>
+</html>

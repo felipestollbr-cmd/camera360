@@ -39,9 +39,10 @@
         {% csrf_token %}
         <div>
             <label>Módulos</label>
-            <select name="modules">
-                {% for value, label in module_choices %}<option value="{{ value }}">{{ label }}</option>{% endfor %}
-            </select>
+            <input type="hidden" name="modules_form" value="1">
+            {% for value, label in module_choices %}
+            <label class="check"><input type="checkbox" name="modules" value="{{ value }}" checked> {{ label }}</label>
+            {% endfor %}
         </div>
         <div>
             <label>Plano</label>
@@ -61,9 +62,10 @@
         {% csrf_token %}
         <div>
             <label>Módulos</label>
-            <select name="modules">
-                {% for value, label in module_choices %}<option value="{{ value }}">{{ label }}</option>{% endfor %}
-            </select>
+            <input type="hidden" name="modules_form" value="1">
+            {% for value, label in module_choices %}
+            <label class="check"><input type="checkbox" name="modules" value="{{ value }}" checked> {{ label }}</label>
+            {% endfor %}
         </div>
         <div>
             <label>Plano</label>
@@ -85,7 +87,7 @@
         {% for license in licenses %}
         <tr>
             <td><code>{{ license.license_key }}</code></td>
-            <td>{{ license.get_modules_display }}</td>
+            <td>{{ license.modules_label }}</td>
             <td>{{ license.get_plan_type_display }}</td>
             <td><span class="pill {{ license.status }}">{{ license.get_status_display }}</span></td>
             <td>{% if license.is_activated %}Sim{% else %}Não{% endif %}</td>

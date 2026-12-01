@@ -1,0 +1,24 @@
+{% extends "site/base.html" %}
+{% block title %}Confirmar compra{% endblock %}
+{% block content %}
+<section>
+    <div class="narrow">
+        <h2>{% if renews %}Renovar licença{% else %}Confirmar compra{% endif %}</h2>
+        <div class="card center">
+            <h3>{{ price.get_package_display }}</h3>
+            <p>Plano {{ price.get_plan_type_display|lower }}{% if renews %} · chave <code>{{ renews.license_key }}</code>{% endif %}</p>
+            <p style="font-size:34px;font-weight:800;color:var(--ink);margin:12px 0">R$ {{ price.amount }}</p>
+            {% if mode == "unavailable" %}
+                <div class="notice">O pagamento online ainda não está disponível. Fale com a gente.</div>
+            {% else %}
+                <form method="post">
+                    {% csrf_token %}
+                    {% if renews %}<input type="hidden" name="renew" value="{{ renews.id }}">{% endif %}
+                    <button class="btn" type="submit">Ir para o pagamento</button>
+                </form>
+                <p class="muted" style="margin-top:12px">{% if mode == "mercadopago" %}Pagamento processado pelo Mercado Pago.{% else %}Ambiente de teste: nenhum valor será cobrado.{% endif %}</p>
+            {% endif %}
+        </div>
+    </div>
+</section>
+{% endblock %}

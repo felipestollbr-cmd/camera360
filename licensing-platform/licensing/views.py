@@ -56,6 +56,8 @@ def dashboard(request):
         })
 
     vendor = request.user.vendor
+    if vendor is None:                      # comprador do site, não é revendedor
+        return redirect("site:account")
     customers = vendor.customers.all().order_by("-created_at")
     licenses = License.objects.filter(vendor=vendor).select_related("customer").order_by("-created_at")
     sales = Sale.objects.filter(vendor=vendor).select_related("customer").order_by("-created_at")[:20]
@@ -87,8 +89,10 @@ def vendor_create(request):
         if request.POST.get("modules_form"):
             sells_360 = bool(request.POST.get("sells_360"))
             sells_photobooth = bool(request.POST.get("sells_photobooth"))
+            sells_mosaic = bool(request.POST.get("sells_mosaic"))
         else:
             sells_360 = sells_photobooth = True
+            sells_mosaic = False
 
         if User.objects.filter(username__iexact=username).exists():
             messages.error(request, f"O usuário '{username}' já existe - escolha outro.")
@@ -97,7 +101,7 @@ def vendor_create(request):
         with transaction.atomic():
             vendor = Vendor.objects.create(
                 name=name, primary_color=primary_color, created_by=request.user,
-                sells_360=sells_360, sells_photobooth=sells_photobooth)
+                sells_360=sells_360, sells_photobooth=sells_photobooth, sells_mosaic=sells_mosaic)
             if request.FILES.get("logo"):
                 vendor.logo = request.FILES["logo"]
                 vendor.save()
@@ -135,6 +139,7 @@ def vendor_update(request, vendor_id):
             vendor.logo = request.FILES["logo"]
         vendor.sells_360 = bool(request.POST.get("sells_360"))
         vendor.sells_photobooth = bool(request.POST.get("sells_photobooth"))
+        vendor.sells_mosaic = bool(request.POST.get("sells_mosaic"))
         vendor.save()
         messages.success(request, f"Cliente '{vendor.name}' atualizado.")
     return redirect("licensing:vendor-detail", vendor_id=vendor.id)
@@ -180,7 +185,8 @@ def vendor_modules(request, vendor_id):
     if request.method == "POST":
         vendor.sells_360 = bool(request.POST.get("sells_360"))
         vendor.sells_photobooth = bool(request.POST.get("sells_photobooth"))
-        vendor.save(update_fields=["sells_360", "sells_photobooth"])
+        vendor.sells_mosaic = bool(request.POST.get("sells_mosaic"))
+        vendor.save(update_fields=["sells_360", "sells_photobooth", "sells_mosaic"])
         messages.success(request, f"Módulos de '{vendor.name}' atualizados.")
     return redirect("licensing:dashboard")
 
@@ -264,7 +270,11 @@ def customer_detail(request, customer_id):
 def _module_or_error(request, customer):
     """Módulo pedido no POST, validado contra o que o vendedor comprou do
     super admin. Se não pode emitir, avisa e devolve None."""
-    module = request.user.vendor.resolve_module(request.POST.get("modules", ""))
+    requested = request.POST.getlist("modules")
+    if request.POST.get("modules_form") and not requested:
+        messages.error(request, "Marque pelo menos um módulo pra licença.")
+        return None
+    module = request.user.vendor.resolve_modules(requested)
     if module is None:
         messages.error(request, "Você não tem permissão pra licenciar esse módulo. "
                                 "Fale com o administrador pra liberar.")

@@ -3,6 +3,7 @@ Produtos do mesmo código-base: cada um vira seu próprio executável/instalador
 
   - Giro360:    cabine giratória 360° (vídeo em câmera lenta + QR)
   - FotoCabine: cabine de fotos/tirinhas (templates, impressão/QR)
+  - PixelBloco: foto vira mosaico de blocos de montar, com guia em PDF
 
 O ponto de entrada de cada produto (giro360.py / fotocabine.py) chama
 `select()` antes de qualquer outra coisa. Em desenvolvimento, sem entrada
@@ -23,7 +24,7 @@ PRODUCTS = {
         "mode": "video",
         "accent": "#8b5cf6",          # violeta -> magenta -> rosa
         "exe": "Giro360",
-        "app_id": "{B3B6E9B0-6C5C-4E58-8F7B-9B7C7A2E3B10}",
+        "app_id": "{147D545A-9BCA-47C3-9B2D-5EBBBC85FFE1}",
     },
     "fotocabine": {
         "id": "fotocabine",
@@ -34,6 +35,16 @@ PRODUCTS = {
         "accent": "#ff7a1a",          # laranja -> vermelho -> rosa
         "exe": "FotoCabine",
         "app_id": "{5E0C7D52-3A41-4D0E-9B6F-1C2A8E4F7A91}",
+    },
+    "pixelbloco": {
+        "id": "pixelbloco",
+        "name": "PixelBloco",
+        "tagline": "Seu retrato em blocos de montar",
+        "module": "mosaic",
+        "mode": "mosaic",
+        "accent": "#14b8a6",          # turquesa -> azul
+        "exe": "PixelBloco",
+        "app_id": "{D2206AC3-5C14-4F0A-9D31-AE632EC128BF}",
     },
 }
 

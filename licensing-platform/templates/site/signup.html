@@ -1,0 +1,24 @@
+{% extends "site/base.html" %}
+{% block title %}Criar conta{% endblock %}
+{% block content %}
+<section>
+    <div class="narrow">
+        <h2>Criar conta</h2>
+        <p class="lead">É nela que ficam as suas licenças.</p>
+        <form method="post" class="card">
+            {% csrf_token %}
+            <input type="hidden" name="next" value="{{ next }}">
+            {{ form.non_field_errors }}
+            {% for field in form %}
+                {% if field.name == "accept" %}
+                    <label class="inline">{{ field }} <span>Li e aceito os <a href="{% url 'site:terms' %}">termos de uso</a> e a <a href="{% url 'site:privacy' %}">política de privacidade</a>.</span></label>{{ field.errors }}
+                {% else %}
+                    <label for="{{ field.id_for_label }}">{{ field.label }}</label>{{ field }}{{ field.errors }}
+                {% endif %}
+            {% endfor %}
+            <p><button class="btn" type="submit">Criar conta</button></p>
+            <p class="muted">Já tem conta? <a href="{% url 'accounts:login' %}{% if next %}?next={{ next|urlencode }}{% endif %}">Entrar</a></p>
+        </form>
+    </div>
+</section>
+{% endblock %}

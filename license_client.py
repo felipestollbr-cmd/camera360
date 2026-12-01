@@ -16,21 +16,25 @@ STATE_PATH = "license.json"
 
 def _get_hardware_id():
     """UUID de placa-mãe/produto via WMI (PowerShell) - mais difícil de
-    falsificar do que só copiar o license.json pra outra máquina. Se falhar
-    (VM sem WMI, permissão etc.), cai num UUID aleatório persistido local,
-    que ainda cumpre o objetivo prático (identificar essa instalação de
-    forma estável entre reinicializações)."""
-    try:
-        result = subprocess.run(
-            ["powershell", "-NoProfile", "-Command",
-             "(Get-CimInstance Win32_ComputerSystemProduct).UUID"],
-            capture_output=True, text=True, timeout=10,
-            creationflags=subprocess.CREATE_NO_WINDOW)
-        uuid_str = result.stdout.strip()
-        if result.returncode == 0 and uuid_str and uuid_str.upper() != "FFFFFFFF-FFFF-FFFF-FFFF-FFFFFFFFFFFF":
-            return uuid_str
-    except Exception:
-        pass
+    falsificar do que só copiar o license.json pra outra máquina. Num PC lento
+    (primeiro boot, antivírus) o PowerShell pode demorar, então tenta duas vezes
+    com folga: cair no ID aleatório faria uma licença já ativada ser recusada.
+    Se mesmo assim falhar (VM sem WMI, permissão etc.), cai num UUID aleatório
+    persistido local, que ainda identifica essa instalação de forma estável."""
+    for timeout in (20, 40):
+        try:
+            result = subprocess.run(
+                ["powershell", "-NoProfile", "-NonInteractive", "-Command",
+                 "(Get-CimInstance Win32_ComputerSystemProduct).UUID"],
+                capture_output=True, text=True, timeout=timeout,
+                stdin=subprocess.DEVNULL, creationflags=subprocess.CREATE_NO_WINDOW)
+            uuid_str = result.stdout.strip()
+            if result.returncode == 0 and uuid_str and uuid_str.upper() != "FFFFFFFF-FFFF-FFFF-FFFF-FFFFFFFFFFFF":
+                return uuid_str
+        except subprocess.TimeoutExpired:
+            continue
+        except Exception:
+            break
     return None
 
 

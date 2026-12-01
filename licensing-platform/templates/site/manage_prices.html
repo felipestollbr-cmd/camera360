@@ -1,0 +1,29 @@
+{% extends "base.html" %}
+{% block content %}
+<p><a class="btn ghost" href="{% url 'licensing:dashboard' %}">&larr; Voltar</a></p>
+<div class="card">
+    <h2>Preços do site</h2>
+    <p class="muted">Valores em reais da venda direta. Campo vazio = plano indisponível no site. Pagamento:
+        {% if payment_mode == "mercadopago" %}<strong>Mercado Pago configurado</strong>
+        {% elif payment_mode == "fake" %}<strong>modo de teste</strong> (nada é cobrado)
+        {% else %}<strong>não configurado</strong> - preencha MERCADOPAGO_ACCESS_TOKEN no servidor{% endif %}.</p>
+    <form method="post">
+        {% csrf_token %}
+        <div style="overflow-x:auto">
+        <table>
+            <tr><th>Produto</th>{% for plan, label in plans %}<th>{{ label }}</th>{% endfor %}</tr>
+            {% for package, package_label, cells in table %}
+            <tr>
+                <td>{{ package_label }}</td>
+                {% for plan, plan_label, price in cells %}
+                <td><input type="text" inputmode="decimal" name="p_{{ package }}_{{ plan }}" aria-label="{{ package_label }} {{ plan_label }}"
+                           value="{% if price %}{{ price.amount }}{% endif %}" placeholder="R$" style="min-width:90px"></td>
+                {% endfor %}
+            </tr>
+            {% endfor %}
+        </table>
+        </div>
+        <p><button class="btn" type="submit">Salvar preços</button></p>
+    </form>
+</div>
+{% endblock %}

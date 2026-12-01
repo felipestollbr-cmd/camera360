@@ -1,13 +1,13 @@
 # Gera os executaveis (PyInstaller) e os instaladores (Inno Setup) dos produtos.
 #
-#   .\build_scripts\build_products.ps1                    # Giro360 + FotoCabine
+#   .\build_scripts\build_products.ps1                    # todos os produtos
 #   .\build_scripts\build_products.ps1 -Product giro360   # so um deles
 #   .\build_scripts\build_products.ps1 -SkipInstaller     # so o executavel (dist\)
 #
-# Saidas: dist\Giro360\Giro360.exe, dist\FotoCabine\FotoCabine.exe e
-# Output\Giro360-Setup.exe, Output\FotoCabine-Setup.exe
+# Saidas: dist\<Produto>\<Produto>.exe (Giro360, FotoCabine, PixelBloco) e
+# Output\<Produto>-Setup.exe
 param(
-    [ValidateSet("all", "giro360", "fotocabine")][string]$Product = "all",
+    [ValidateSet("all", "giro360", "fotocabine", "pixelbloco")][string]$Product = "all",
     [switch]$SkipInstaller
 )
 # comandos nativos escrevem avisos no stderr (ex.: pip); o PS 5.1 trataria isso como erro, entao so o ExitCode vale
@@ -18,8 +18,8 @@ Set-Location $root
 $py = Join-Path $root "venv\bin\python.exe"
 if (-not (Test-Path $py)) { throw "venv nao encontrado em $py (veja o README)" }
 
-$names = @{ giro360 = "Giro360"; fotocabine = "FotoCabine" }
-$products = if ($Product -eq "all") { @("giro360", "fotocabine") } else { @($Product) }
+$names = @{ giro360 = "Giro360"; fotocabine = "FotoCabine"; pixelbloco = "PixelBloco" }
+$products = if ($Product -eq "all") { @("giro360", "fotocabine", "pixelbloco") } else { @($Product) }
 
 & $py -m pip install --quiet --disable-pip-version-check pyinstaller
 if ($LASTEXITCODE -ne 0) { throw "falha ao instalar o PyInstaller" }

@@ -5,7 +5,7 @@ from .models import Customer, License, Sale, Vendor
 
 @admin.register(Vendor)
 class VendorAdmin(admin.ModelAdmin):
-    list_display = ("name", "slug", "is_active", "sells_360", "sells_photobooth", "created_at")
+    list_display = ("name", "slug", "is_active", "sells_360", "sells_photobooth", "sells_mosaic", "created_at")
     prepopulated_fields = {"slug": ("name",)}
 
 

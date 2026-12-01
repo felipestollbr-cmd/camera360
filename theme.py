@@ -92,7 +92,8 @@ def apply(accent=None):
     ACCENT2 = _from_hls(h + step, max(l, 0.55), max(s, 0.75))
     ACCENT3 = _from_hls(h + step * 2, max(l, 0.58), max(s, 0.8))
     GRADIENT = (ACCENT, ACCENT2, ACCENT3)
-    TEXT_ON_ACCENT = "#ffffff" if luminance(ACCENT) < 0.62 else "#1a1330"
+    # o texto fica sobre o degradê inteiro, então vale a luminância média das três paradas
+    TEXT_ON_ACCENT = "#ffffff" if sum(luminance(c) for c in GRADIENT) / 3 < 0.62 else "#1a1330"
 
     BG_ROOT = _from_hls(h, 0.06, 0.32)
     BG_PANEL = _from_hls(h, 0.095, 0.30)

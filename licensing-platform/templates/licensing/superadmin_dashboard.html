@@ -19,7 +19,8 @@
             <label>Módulos que ele pode licenciar</label>
             <input type="hidden" name="modules_form" value="1">
             <label class="check"><input type="checkbox" name="sells_360" checked> Giro 360°</label>
-            <label class="check"><input type="checkbox" name="sells_photobooth" checked> Photobooth</label>
+            <label class="check"><input type="checkbox" name="sells_photobooth" checked> FotoCabine</label>
+            <label class="check"><input type="checkbox" name="sells_mosaic" checked> PixelBloco</label>
         </div>
         <button class="btn" type="submit">Criar</button>
     </form>
@@ -35,8 +36,7 @@
             <td><span class="pill {% if vendor.is_active %}active{% else %}revoked{% endif %}">
                 {% if vendor.is_active %}Ativo{% else %}Desativado{% endif %}</span></td>
             <td>
-                {% if vendor.sells_360 %}360°{% endif %}{% if vendor.sells_360 and vendor.sells_photobooth %} &middot; {% endif %}{% if vendor.sells_photobooth %}Photobooth{% endif %}
-                {% if not vendor.sells_360 and not vendor.sells_photobooth %}<span class="muted">nenhum</span>{% endif %}
+                {% if vendor.modules_label %}{{ vendor.modules_label }}{% else %}<span class="muted">nenhum</span>{% endif %}
             </td>
             <td>{{ vendor.customers.count }}</td>
             <td>{{ vendor.created_at|date:"d/m/Y" }}</td>

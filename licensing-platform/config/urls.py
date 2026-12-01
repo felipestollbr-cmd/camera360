@@ -9,7 +9,8 @@ urlpatterns = [
     path('admin/', admin.site.urls),
     path('accounts/', include('accounts.urls')),
     path('api/v1/', include(api_urlpatterns)),
-    path('', include('licensing.urls')),
+    path('painel/', include('licensing.urls')),
+    path('', include('storefront.urls')),
 ]
 
 if settings.DEBUG:

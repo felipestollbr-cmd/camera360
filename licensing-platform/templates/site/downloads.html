@@ -1,0 +1,23 @@
+{% extends "site/base.html" %}
+{% load static %}
+{% block title %}Baixar{% endblock %}
+{% block content %}
+<section>
+    <div class="wrap">
+        <h2>Baixar para Windows</h2>
+        <p class="lead">Instale o programa e informe a sua chave de licença na primeira abertura. É preciso internet para validar a licença.</p>
+        <div class="grid">
+            {% for p in products %}
+            <div class="card product-card" style="--c: {{ p.color }}">
+                <img src="{% static p.icon %}" alt="" width="72" height="72">
+                <h3>{{ p.name }}</h3>
+                <p>{{ p.tagline }} · Windows 10 ou 11</p>
+                {% if p.download_url %}<a class="btn small" href="{{ p.download_url }}">Baixar instalador</a>
+                {% else %}<span class="btn disabled small">Download em breve</span>{% endif %}
+            </div>
+            {% endfor %}
+        </div>
+        <p class="center muted" style="margin-top:28px">O Windows pode pedir uma confirmação antes de instalar. Baixe sempre por este site.</p>
+    </div>
+</section>
+{% endblock %}

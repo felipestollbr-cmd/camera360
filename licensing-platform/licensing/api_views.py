@@ -42,13 +42,17 @@ def activate_license(request):
     if license_.status != "active":
         return Response(_license_payload(license_, "Licença revogada", valid=False), status=403)
 
-    if license_.is_activated:
+    if license_.is_activated and license_.hardware_id:
         if license_.hardware_id != hardware_id:
             return Response(
                 _license_payload(license_, "Licença já ativada em outra máquina", valid=False), status=403)
+        if license_.is_expired:
+            return Response(_license_payload(license_, "Licença expirada", valid=False), status=403)
         # Reativação na mesma máquina (reinstalou o app etc.) - idempotente.
         return Response(_license_payload(license_, "Licença já estava ativa nesta máquina", valid=True))
 
+    if license_.is_expired:
+        return Response(_license_payload(license_, "Licença expirada", valid=False), status=403)
     license_.activate(hardware_id)
     return Response(_license_payload(license_, "Licença ativada com sucesso"))
 

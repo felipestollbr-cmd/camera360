@@ -3,3 +3,4 @@ Pillow
 pygphoto2
 pyserial
 qrcode
+pyftpdlib

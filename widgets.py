@@ -226,15 +226,16 @@ class PillButton(tk.Canvas):
             ICONS[self.icon](self, w / 2, h / 2, h * 0.5, text_color)
             return
 
-        pad = max(14, int(h * 0.42))
-        content_x = pad
+        # ícone + texto agrupados e centralizados na pílula
+        import tkinter.font as tkfont
+        text_w = tkfont.Font(font=self.font).measure(self.text)
+        icon_size = h * 0.46 if self.icon else 0
+        gap = icon_size * 0.55 if self.icon else 0
+        start_x = (w - (icon_size + gap + text_w)) / 2
         if self.icon:
-            icon_size = h * 0.46
-            ICONS[self.icon](self, content_x + icon_size * 0.55, h / 2, icon_size, text_color)
-            content_x += icon_size * 1.4
-        remaining_w = w - content_x - pad * 0.8
-        self.create_text(content_x + max(0, remaining_w) / 2, h / 2, text=self.text,
-                         fill=text_color, font=self.font, anchor="c")
+            ICONS[self.icon](self, start_x + icon_size / 2, h / 2, icon_size, text_color)
+        self.create_text(start_x + icon_size + gap, h / 2, text=self.text, fill=text_color,
+                         font=self.font, anchor="w")
 
     def _on_click(self, _event):
         if self.command and not self._disabled:
@@ -315,10 +316,10 @@ class Card(tk.Frame):
     MARGIN = 10  # espaço pra sombra em volta
 
     def __init__(self, parent, bg_outer=None, padx=18, pady=16, expand=False):
-        bg_outer = bg_outer or theme.BG_PANEL
+        bg_outer = bg_outer or theme.BG_ROOT
         super().__init__(parent, bg=bg_outer)
         self._expand = expand
-        self._inset = self.MARGIN + 2
+        self._inset = self.MARGIN + 8      # o conteúdo não pode cobrir os cantos arredondados
         self._canvas = tk.Canvas(self, bg=bg_outer, highlightthickness=0)
         self._canvas.pack(fill=tk.BOTH, expand=True)
         self.body = tk.Frame(self._canvas, bg=theme.BG_CARD)

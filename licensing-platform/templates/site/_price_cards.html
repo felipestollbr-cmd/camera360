@@ -1,0 +1,17 @@
+<div class="price-grid">
+    {% for plan, plan_label, price in prices %}
+    <div class="card price">
+        <h3>{{ plan_label }}</h3>
+        {% if price %}
+            <div class="value">R$ {{ price.amount }}
+                <small>{% if plan == "day" %}/ 24 horas{% elif plan == "month" %}/ mês{% elif plan == "year" %}/ ano{% else %}pagamento único{% endif %}</small></div>
+            <p>{% if plan == "lifetime" %}Sem data para vencer.{% else %}O prazo começa na primeira ativação.{% endif %}</p>
+            <a class="btn" href="{% url 'site:buy' price.id %}">Comprar</a>
+        {% else %}
+            <div class="value"><small>Em breve</small></div>
+            <p>Valor ainda não publicado.</p>
+            <span class="btn disabled">Indisponível</span>
+        {% endif %}
+    </div>
+    {% endfor %}
+</div>

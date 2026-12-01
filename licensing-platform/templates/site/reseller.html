@@ -1,0 +1,38 @@
+{% extends "site/base.html" %}
+{% block title %}Seja revendedor{% endblock %}
+{% block content %}
+<div class="hero">
+    <div class="wrap">
+        <div class="kicker">Revenda white-label</div>
+        <h1>Venda as licenças com a sua marca</h1>
+        <p>Você compra créditos de licença, emite para os seus clientes no seu próprio painel e define quanto cobrar.</p>
+        <div class="actions"><a class="btn" href="#contato">Quero revender</a></div>
+    </div>
+</div>
+<section>
+    <div class="wrap">
+        <h2>Como funciona</h2>
+        <p class="lead">O cadastro passa por uma análise antes da liberação do painel.</p>
+        <div class="grid steps">
+            <div class="card"><h3>Cadastre-se</h3><p>Envie seus dados. A nossa equipe entra em contato e libera o seu acesso.</p></div>
+            <div class="card"><h3>Compre créditos</h3><p>Escolha os programas que quer revender e compre créditos com condição de revendedor.</p></div>
+            <div class="card"><h3>Atenda seus clientes</h3><p>Painel com seu logo e cor para cadastrar clientes, emitir e acompanhar licenças.</p></div>
+        </div>
+    </div>
+</section>
+<section class="soft" id="contato">
+    <div class="narrow">
+        <h2>Fale com a gente</h2>
+        <form method="post" action="{% url 'site:reseller' %}#contato">
+            {% csrf_token %}
+            {{ form.non_field_errors }}
+            {% for field in form %}
+                {% if field.name == "website" %}<div class="trap" aria-hidden="true">{{ field }}</div>
+                {% else %}<label for="{{ field.id_for_label }}">{{ field.label|capfirst }}</label>{{ field }}{{ field.errors }}{% endif %}
+            {% endfor %}
+            <p class="muted">Usamos esses dados apenas para tratar do seu pedido de revenda. Veja a <a href="{% url 'site:privacy' %}">política de privacidade</a>.</p>
+            <button class="btn" type="submit">Enviar</button>
+        </form>
+    </div>
+</section>
+{% endblock %}

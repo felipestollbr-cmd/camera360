@@ -34,6 +34,9 @@ strip_assets/
 # especifica, nunca versionar
 license.json
 
+# Paleta e estoque de pecas do PixelBloco (dado operacional)
+mosaic_palette.json
+
 # Log do executavel (erros no cliente) e ffmpeg copiado pelo build_products.ps1
 app.log
 ffmpeg-bundled/

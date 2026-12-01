@@ -23,6 +23,12 @@ DEFAULT_CONFIG = {
     "splash_image": "",
     "splash_min_seconds": 2.5,
     "strip_pause_seconds": 2,
+    "mosaic": {                  # PixelBloco (cores e estoque ficam em mosaic_palette.json)
+        "size": 48,              # lado em peças: 32, 48, 64 ou 96
+        "dithering": False,      # pontilhado (suaviza degradês)
+        "face_zoom": True,       # enquadra o rosto detectado
+        "deduct_stock": True,    # baixa do estoque ao gerar o guia
+    },
     "speed_profile": DEFAULT_SPEED_PROFILE,
     "kiosk": {
         "countdown_seconds": 3,

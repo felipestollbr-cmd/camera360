@@ -11,12 +11,16 @@
 
 #if Product == "giro360"
   #define MyAppName "Giro360"
-  #define MyAppId "{{B3B6E9B0-6C5C-4E58-8F7B-9B7C7A2E3B10}"
+  #define MyAppId "{{147D545A-9BCA-47C3-9B2D-5EBBBC85FFE1}"
   #define MyAppDescription "Cabine giratória 360°"
 #elif Product == "fotocabine"
   #define MyAppName "FotoCabine"
   #define MyAppId "{{5E0C7D52-3A41-4D0E-9B6F-1C2A8E4F7A91}"
   #define MyAppDescription "Cabine de fotos e tirinhas"
+#elif Product == "pixelbloco"
+  #define MyAppName "PixelBloco"
+  #define MyAppId "{{D2206AC3-5C14-4F0A-9D31-AE632EC128BF}"
+  #define MyAppDescription "Seu retrato em blocos de montar"
 #else
   #error Produto desconhecido
 #endif
