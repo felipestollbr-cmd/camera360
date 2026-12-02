@@ -24,6 +24,7 @@ import guest_screens
 import theme
 import trial
 from widgets import PillButton, Card
+import animation
 import app_config
 import product
 import event_manager
@@ -78,6 +79,8 @@ STATE_DONE = "done"          # fim do fluxo do mosaico
 MODE_VIDEO = "video"
 MODE_STRIP = "strip"
 MODE_MOSAIC = "mosaic"
+MODE_GIF = "gif"
+MODE_BOOMERANG = "boomerang"
 
 # Módulos que a licença pode liberar (ids que a plataforma devolve em "modules"). Cada
 # produto (product.py) só trabalha com o seu: Giro360 = video360, FotoCabine = photobooth.
@@ -612,8 +615,11 @@ class Camera360Kiosk:
         elif self.state == STATE_CAPTURING:
             ctx.update(since=now - self._state_since, text=self._capture_text)
         elif self.state == STATE_RECORDING:
-            total = self.config["kiosk"]["spin_duration_seconds"]
-            ctx.update(total=total, remaining=max(0.0, total - (now - (self._recording_start or now))))
+            boomerang = self._mode == MODE_BOOMERANG
+            total = float(self.config["boomerang"]["seconds"] if boomerang
+                          else self.config["kiosk"]["spin_duration_seconds"])
+            ctx.update(total=total, remaining=max(0.0, total - (now - (self._recording_start or now))),
+                       label="GRAVANDO" if boomerang else "GIRANDO")
         return ctx
 
     def _on_camera_click(self, event):
@@ -626,6 +632,10 @@ class Camera360Kiosk:
             self.start_strip_session()
         elif key == "mosaic":
             self.start_mosaic_session()
+        elif key == "gif":
+            self.start_gif_session()
+        elif key == "boomerang":
+            self.start_boomerang_session()
 
     def _tag_capture_with_location(self, capture_path):
         """Busca a localização atual (Windows Location Services) em segundo
@@ -656,7 +666,11 @@ class Camera360Kiosk:
         if self.state != STATE_COUNTDOWN:
             return
         if self._countdown_value <= 0:
-            if self._mode == MODE_MOSAIC:
+            if self._mode == MODE_GIF:
+                self._capture_gif_burst()
+            elif self._mode == MODE_BOOMERANG:
+                self._begin_boomerang_recording()
+            elif self._mode == MODE_MOSAIC:
                 self._capture_mosaic_photo()
             elif self._mode == MODE_STRIP:
                 self._capture_strip_photo()
@@ -676,8 +690,12 @@ class Camera360Kiosk:
         if "video360" in self.modules:
             buttons.append({"key": "video", "label": "Iniciar giro 360°", "icon": "play", "variant": "primary"})
         if "photobooth" in self.modules:
-            buttons.append({"key": "strip", "label": "Tirinha de fotos", "icon": "camera",
-                            "variant": "primary" if not buttons else "secondary"})
+            modes = self.config["photobooth_modes"]
+            for key, label, icon in (("strip", "Tirinha de fotos", "camera"), ("gif", "GIF animado", "play"),
+                                     ("boomerang", "Boomerang", "video")):
+                if modes.get(key):
+                    buttons.append({"key": key, "label": label, "icon": icon,
+                                    "variant": "primary" if not buttons else "secondary"})
         if "mosaic" in self.modules:
             buttons.append({"key": "mosaic", "label": "Fazer meu mosaico", "icon": "camera",
                             "variant": "primary" if not buttons else "secondary"})
@@ -881,6 +899,117 @@ class Camera360Kiosk:
         self._set_state(STATE_PREVIEW)
         self._start_preview_playback(final_path)
 
+    # --- GIF animado e boomerang (FotoCabine) --------------------------------
+
+    def start_gif_session(self):
+        if self.state != STATE_IDLE or "photobooth" not in self.modules:
+            return
+        self._mode = MODE_GIF
+        self._caption = f"GIF: {int(self.config['gif']['photos'])} fotos seguidas"
+        self._countdown_value = self.config["kiosk"]["countdown_seconds"]
+        self._set_state(STATE_COUNTDOWN)
+        self._tick_countdown()
+
+    def _capture_gif_burst(self):
+        """Fotos em sequência rápida, sem contagem entre elas."""
+        settings = dict(self.config["gif"])
+        total = max(2, int(settings["photos"]))
+        interval = max(0.2, float(settings["interval_seconds"]))
+        self._capture_text = f"1 de {total}"
+        self._set_state(STATE_CAPTURING)
+
+        def worker():
+            photos = []
+            try:
+                for index in range(total):
+                    started = time.time()
+                    self.root.after(0, lambda n=index + 1: self._mark_burst(n, total))
+                    photos.append(self._grab_photo())
+                    time.sleep(max(0.0, interval - (time.time() - started)))
+                self.root.after(0, lambda: self._process_gif(photos, None))
+            except Exception as e:
+                err_msg = str(e)
+                self.root.after(0, lambda: self._process_gif(None, err_msg))
+
+        threading.Thread(target=worker, daemon=True).start()
+
+    def _mark_burst(self, number, total):
+        """Novo flash a cada foto da sequência."""
+        self._capture_text = f"{number} de {total}"
+        self._state_since = time.time()
+
+    def _process_gif(self, photos, error):
+        if error:
+            messagebox.showerror("Erro", f"Falha ao tirar as fotos: {error}")
+            self._set_state(STATE_IDLE)
+            return
+        self._set_state(STATE_PROCESSING)
+        frame_ms = int(self.config["gif"]["frame_ms"])
+        watermark = trial.watermark_image if self.trial else None
+
+        def worker():
+            try:
+                path = os.path.join(OUTPUT_DIR, f"gif_{int(time.time())}.gif")
+                animation.make_gif(photos, path, frame_ms=frame_ms, watermark=watermark)
+                with Image.open(path) as gif:
+                    frames = []
+                    for index in range(gif.n_frames):
+                        gif.seek(index)
+                        frames.append(gif.convert("RGB"))
+                self.root.after(0, lambda: self._on_gif_done(path, frames, frame_ms, None))
+            except Exception as e:
+                err_msg = str(e)
+                self.root.after(0, lambda: self._on_gif_done(None, None, 0, err_msg))
+
+        threading.Thread(target=worker, daemon=True).start()
+
+    def _on_gif_done(self, path, frames, frame_ms, error):
+        if error:
+            messagebox.showerror("Erro", f"Falha ao montar o GIF: {error}")
+            self._set_state(STATE_IDLE)
+            return
+        self._final_media_path = path
+        self._tag_capture_with_location(path)
+        self._set_state(STATE_PREVIEW)
+        self.root.update_idletasks()
+        self._start_frames_playback(frames, frame_ms)
+
+    def start_boomerang_session(self):
+        if self.state != STATE_IDLE or "photobooth" not in self.modules:
+            return
+        self._mode = MODE_BOOMERANG
+        self._caption = "Boomerang: mexa-se!"
+        self._countdown_value = self.config["kiosk"]["countdown_seconds"]
+        self._set_state(STATE_COUNTDOWN)
+        self._tick_countdown()
+
+    def _begin_boomerang_recording(self):
+        self._set_state(STATE_RECORDING)
+        self._recording_start = time.time()
+        seconds = float(self.config["boomerang"]["seconds"])
+        is_gopro = isinstance(self.camera, GoProWifiController)
+        watermark = self.trial
+
+        def worker():
+            try:
+                raw = self._record_via_gopro(seconds) if is_gopro else self._record_from_preview(seconds)
+                self.root.after(0, lambda: self._set_processing("boomerang"))
+                path = os.path.join(OUTPUT_DIR, f"boomerang_{int(time.time())}.mp4")
+                animation.make_boomerang(raw, path, seconds=seconds)
+                if watermark:
+                    trial.watermark_video(path)
+                self.root.after(0, lambda: self._on_processing_done(path, None))
+            except Exception as e:
+                err_msg = str(e)
+                self.root.after(0, lambda: self._on_processing_done(None, err_msg))
+
+        threading.Thread(target=worker, daemon=True).start()
+
+    def _set_processing(self, kind):
+        if self.state == STATE_RECORDING:
+            self._processing_kind = kind
+            self._set_state(STATE_PROCESSING)
+
     # --- fluxo do mosaico (PixelBloco): foto -> peças -> prévia -> guia PDF ---
 
     def start_mosaic_session(self):
@@ -1031,6 +1160,21 @@ class Camera360Kiosk:
         self._play_preview_audio()
         self._tick_preview_frame()
 
+    def _start_frames_playback(self, frames, delay_ms):
+        """Prévia de uma animação já em memória (o GIF), em loop."""
+        self._preview_frames = [cv2.cvtColor(np.array(f.convert("RGB")), cv2.COLOR_RGB2BGR) for f in frames]
+        self._preview_frame_index = 0
+        self._preview_frame_delay = int(delay_ms)
+        self._tick_frames_playback()
+
+    def _tick_frames_playback(self):
+        if self.state != STATE_PREVIEW or not getattr(self, "_preview_frames", None):
+            return
+        frame = self._preview_frames[self._preview_frame_index % len(self._preview_frames)]
+        self._preview_frame_index += 1
+        self._blit_frame(frame, self.preview_video_label)
+        self.root.after(self._preview_frame_delay, self._tick_frames_playback)
+
     def _tick_preview_frame(self):
         if self.state != STATE_PREVIEW or self._preview_cap is None:
             return
@@ -1065,6 +1209,7 @@ class Camera360Kiosk:
             pass
 
     def _stop_preview_playback(self):
+        self._preview_frames = None
         if self._preview_cap is not None:
             self._preview_cap.release()
             self._preview_cap = None
@@ -1115,7 +1260,8 @@ class Camera360Kiosk:
 
     def _show_qr(self, video_path):
         self._set_state(STATE_QR)
-        what = "sua tirinha" if self._mode == MODE_STRIP else "seu vídeo"
+        what = {MODE_STRIP: "sua tirinha", MODE_GIF: "seu GIF",
+                MODE_BOOMERANG: "seu boomerang"}.get(self._mode, "seu vídeo")
         self.qr_screen.set_title(f"Escaneie para baixar {what}!")
         self.qr_screen.set_qr(None)
         self.qr_screen.set_status("")
@@ -1277,6 +1423,29 @@ class Camera360Kiosk:
                    bg=BG_CARD, command=lambda: mosaic_ui.PaletteEditor(self.root)).grid(
             row=5, column=0, columnspan=2, sticky="w", pady=(12, 0))
 
+        # --- Modos da FotoCabine ---
+        modes_card = Card(body)
+        modes_card.pack(fill=tk.X, pady=(0, 12))
+        mc2 = modes_card.content
+        ttk.Label(mc2, text="Modos da cabine de fotos", style="BrandCard.TLabel").grid(
+            row=0, column=0, columnspan=4, sticky="w", pady=(0, 8))
+        self.settings_photobooth_modes = {}
+        for column, (key, label) in enumerate((("strip", "Tirinha de fotos"), ("gif", "GIF animado"),
+                                               ("boomerang", "Boomerang"))):
+            var = tk.BooleanVar()
+            ttk.Checkbutton(mc2, text=label, variable=var, style="Dark.TCheckbutton").grid(
+                row=1, column=column, sticky="w", padx=(0, 24))
+            self.settings_photobooth_modes[key] = var
+        ttk.Label(mc2, text="Fotos no GIF", style="MutedCard.TLabel").grid(row=2, column=0, sticky="w", pady=(10, 0))
+        self.settings_gif_photos = ttk.Combobox(mc2, state="readonly", style="Dark.TCombobox", width=4,
+                                                values=[str(n) for n in range(2, 9)])
+        self.settings_gif_photos.grid(row=2, column=1, sticky="w", pady=(10, 0))
+        ttk.Label(mc2, text="Duração do boomerang (s)", style="MutedCard.TLabel").grid(
+            row=3, column=0, sticky="w", pady=(8, 0))
+        self.settings_boomerang_seconds = ttk.Combobox(mc2, state="readonly", style="Dark.TCombobox", width=4,
+                                                       values=["1", "2", "3"])
+        self.settings_boomerang_seconds.grid(row=3, column=1, sticky="w", pady=(8, 0))
+
         # --- Impressão ---
         print_card = Card(body)
         print_card.pack(fill=tk.X, pady=(0, 12))
@@ -1303,7 +1472,7 @@ class Camera360Kiosk:
                                                                    pady=(12, 0))
 
         # (cartão, módulo(s) que precisa(m) estar liberado(s) - None = sempre aparece)
-        self._settings_cards = [(timing_card, None), (mosaic_card, "mosaic"),
+        self._settings_cards = [(timing_card, None), (mosaic_card, "mosaic"), (modes_card, "photobooth"),
                                 (print_card, ("photobooth", "mosaic")), (motor_card, "video360"),
                                 (speed_card, "video360"), (music_card, "video360"), (gopro_card, "video360")]
 
@@ -1372,6 +1541,11 @@ class Camera360Kiosk:
         self.settings_music_entry.delete(0, tk.END)
         self.settings_music_entry.insert(0, self.config.get("music_path") or "")
 
+        for key, var in self.settings_photobooth_modes.items():
+            var.set(bool(self.config["photobooth_modes"].get(key)))
+        self.settings_gif_photos.set(str(self.config["gif"]["photos"]))
+        self.settings_boomerang_seconds.set(str(int(self.config["boomerang"]["seconds"])))
+
         pr = self.config["print"]
         self.settings_print_enabled.set(bool(pr["enabled"]))
         self.settings_print_fill.set(bool(pr["fill"]))
@@ -1438,6 +1612,13 @@ class Camera360Kiosk:
             self.config["speed_profile"] = profile
 
             self.config["music_path"] = self.settings_music_entry.get().strip()
+
+            modes = {key: var.get() for key, var in self.settings_photobooth_modes.items()}
+            if "photobooth" in self.modules and not any(modes.values()):
+                raise ValueError("deixe pelo menos um modo da cabine de fotos ligado")
+            self.config["photobooth_modes"].update(modes)
+            self.config["gif"]["photos"] = int(self.settings_gif_photos.get() or 4)
+            self.config["boomerang"]["seconds"] = int(self.settings_boomerang_seconds.get() or 2)
 
             chosen = self.settings_printer.get()
             self.config["print"].update(

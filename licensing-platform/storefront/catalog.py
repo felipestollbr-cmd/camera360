@@ -33,20 +33,23 @@ PRODUCTS = {
         "color": "#ff7a1a",
         "color2": "#ff1a6c",
         "icon": "site/img/fotocabine.png",
-        "tagline": "Cabine de fotos e tirinhas",
-        "headline": "Tirinhas com a cara do evento",
-        "summary": "Contagem na tela, fotos em sequência e a tirinha montada no seu layout, pronta pra "
-                   "baixar por QR code.",
+        "tagline": "Cabine de fotos, GIF e boomerang",
+        "headline": "Tirinhas, GIFs e boomerangs com a cara do evento",
+        "summary": "Contagem na tela, fotos em sequência e a tirinha montada no seu layout, impressa na "
+                   "hora e pronta pra baixar por QR code. Também faz GIF animado e boomerang.",
         "features": [
             ("Editor de layout", "Crie a arte da tirinha: quadros de foto, imagens, textos e formas."),
             ("Vários papéis", "4x6, 2x6, 5x7, 6x8 ou tamanho próprio, em 300 dpi."),
             ("Eventos", "Cada evento com o seu template e o seu nome na tela."),
+            ("GIF e boomerang", "GIF com fotos em sequência e boomerang que vai e volta, em loop."),
+            ("Impressão direta", "Imprime a tirinha sozinha ao final, na impressora e no número de cópias escolhidos."),
             ("Contagem animada", "Contagem grande, aviso de qual foto é e flash na hora do clique."),
             ("Câmeras", "Webcam, GoPro ou DSLR compatível com o gphoto2."),
             ("QR code na hora", "O convidado baixa a tirinha pelo celular conectado à rede do evento."),
         ],
         "needs": ["Notebook ou PC com Windows 10 ou 11", "Webcam, GoPro ou câmera compatível",
-                  "Rede Wi-Fi do evento para o QR code", "Internet para validar a licença"],
+                  "Impressora (opcional), configurada no Windows", "Rede Wi-Fi do evento para o QR code",
+                  "Internet para validar a licença"],
     },
     "pixelbloco": {
         "slug": "pixelbloco",
@@ -63,7 +66,8 @@ PRODUCTS = {
             ("Quatro tamanhos", "32x32, 48x48, 64x64 ou 96x96 peças."),
             ("Suas cores", "Ligue só as cores que você tem; a conversão usa apenas elas."),
             ("Controle de estoque", "Informe a quantidade por cor; o sistema avisa se faltar e dá baixa."),
-            ("Guia de montagem", "PDF com a lista de peças, mapa das seções e cada ponto numerado."),
+            ("Guia de montagem", "PDF com a lista de peças, mapa das seções e cada ponto numerado, "
+                                 "com impressão automática."),
             ("Enquadramento", "Guia na tela e aproximação automática quando um rosto é detectado."),
             ("Estilos prontos", "Colorido, retrato em tons de cinza ou sépia."),
         ],

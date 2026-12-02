@@ -238,7 +238,7 @@ def _draw_recording(base, ctx, hits):
     total = max(0.1, ctx.get("total", 8.0))
     remaining = max(0.0, ctx.get("remaining", 0.0))
     t = ctx.get("t", 0.0)
-    label = f"GIRANDO  {int(math.ceil(remaining)):02d}s"
+    label = f"{ctx.get('label') or 'GIRANDO'}  {int(math.ceil(remaining)):02d}s"
     font = theme.pil_font(int(46 * s), "bold")
     d = ImageDraw.Draw(base)
     tw = d.textlength(label, font=font)

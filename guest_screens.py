@@ -137,6 +137,8 @@ class ProcessingScreen(_Screen):
     MOSAIC_MESSAGES = ("Escolhendo as peças...", "Montando o seu retrato...",
                        "Separando as cores...", "Quase pronto...")
     GUIDE_MESSAGES = ("Preparando o guia de montagem...", "Contando as peças...", "Quase pronto...")
+    GIF_MESSAGES = ("Montando o seu GIF...", "Juntando as fotos...", "Quase pronto...")
+    BOOMERANG_MESSAGES = ("Montando o seu boomerang...", "Indo e voltando...", "Quase pronto...")
 
     def __init__(self, parent):
         super().__init__(parent)
@@ -147,7 +149,8 @@ class ProcessingScreen(_Screen):
 
     def start(self, kind="video"):
         self._messages = {"strip": self.STRIP_MESSAGES, "mosaic": self.MOSAIC_MESSAGES,
-                          "guide": self.GUIDE_MESSAGES}.get(kind, self.VIDEO_MESSAGES)
+                          "guide": self.GUIDE_MESSAGES, "gif": self.GIF_MESSAGES,
+                          "boomerang": self.BOOMERANG_MESSAGES}.get(kind, self.VIDEO_MESSAGES)
         self._started = time.time()
         self.stop()
         self.start_confetti(26)

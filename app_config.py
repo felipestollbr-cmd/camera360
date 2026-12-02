@@ -29,6 +29,13 @@ DEFAULT_CONFIG = {
         "face_zoom": True,       # enquadra o rosto detectado
         "deduct_stock": True,    # baixa do estoque ao gerar o guia
     },
+    "photobooth_modes": {        # botões da FotoCabine na tela inicial
+        "strip": True,
+        "gif": True,
+        "boomerang": True,
+    },
+    "gif": {"photos": 4, "interval_seconds": 0.7, "frame_ms": 500},
+    "boomerang": {"seconds": 2},
     "print": {                   # impressão direta (FotoCabine: tirinha; PixelBloco: guia)
         "enabled": False,        # imprimir sozinho ao final de cada sessão
         "printer": "",           # vazio = impressora padrão do Windows
