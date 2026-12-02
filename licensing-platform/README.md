@@ -54,6 +54,26 @@ tentativas de login (no proxy/firewall).
 Testes: `venv\Scripts\python manage.py test storefront` e, com o servidor no ar,
 `venv\Scripts\python _e2e_test.py` (cria dados de teste no banco local).
 
+## Publicar na Vercel
+
+`vercel.json` publica o projeto como função Python (Django via WSGI); os
+estáticos são servidos pelo WhiteNoise, sem collectstatic.
+
+1. Na Vercel: novo projeto com **Root Directory = `licensing-platform`** (pelo
+   GitHub ou com `npx vercel` dentro desta pasta).
+2. Banco: **Storage → Neon (Postgres)** ligado ao projeto (cria `DATABASE_URL`).
+   SQLite não funciona na Vercel (disco temporário).
+3. Variáveis do projeto: `SECRET_KEY` (longa e aleatória), `DEBUG=false`,
+   `SITE_BASE_URL=https://SEU_DOMINIO`, e as do Mercado Pago, e-mail, contato e
+   downloads (ver `.env.example`).
+4. Tabelas e primeiro admin, a partir desta máquina: crie `.env.vercel` (fora do
+   git) com `DATABASE_URL=...` e rode
+   `venv\Scripts\python manage.py migrate` e `createsuperuser` com essa variável.
+5. Nos programas, `license_api_url` (config.json) passa a ser o endereço do site.
+
+Limitação: o logo enviado pelo vendedor não fica salvo na Vercel (disco só de
+leitura); para isso é preciso um armazenamento externo (ex.: Vercel Blob/S3).
+
 ## Rodar localmente (dev, sem Docker)
 
 ```

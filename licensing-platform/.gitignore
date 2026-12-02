@@ -5,3 +5,6 @@ db.sqlite3
 .env
 staticfiles/
 media/
+
+# Credenciais de producao usadas so pra migrar/criar admin a partir desta maquina
+.env.vercel

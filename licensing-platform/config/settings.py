@@ -12,6 +12,11 @@ load_dotenv(BASE_DIR / ".env")
 SECRET_KEY = os.environ.get("SECRET_KEY", "django-insecure-dev-key-change-in-production")
 DEBUG = os.environ.get("DEBUG", "true").lower() == "true"
 ALLOWED_HOSTS = [h.strip() for h in os.environ.get("ALLOWED_HOSTS", "localhost,127.0.0.1,testserver").split(",") if h.strip()]
+ON_VERCEL = bool(os.environ.get("VERCEL"))
+if ON_VERCEL:
+    # domínio *.vercel.app de cada deploy + o domínio próprio configurado na Vercel
+    ALLOWED_HOSTS += [".vercel.app"] + [h for h in (os.environ.get("VERCEL_URL", ""),
+                                                    os.environ.get("VERCEL_PROJECT_PRODUCTION_URL", "")) if h]
 
 INSTALLED_APPS = [
     'django.contrib.admin',
@@ -60,9 +65,25 @@ WSGI_APPLICATION = 'config.wsgi.application'
 
 AUTH_USER_MODEL = 'accounts.User'
 
-# Banco: Postgres se DATABASE_* estiver no ambiente (produção/Docker),
-# senão SQLite (dev local rápido sem precisar subir um Postgres).
-if os.environ.get("DATABASE_NAME"):
+# Banco: DATABASE_URL (ou POSTGRES_URL, como a Vercel/Neon entregam) ou as
+# variáveis DATABASE_* separadas (Docker). Sem nada disso, SQLite local.
+_database_url = os.environ.get("DATABASE_URL") or os.environ.get("POSTGRES_URL")
+if _database_url:
+    from urllib.parse import parse_qs, unquote, urlparse
+    _db = urlparse(_database_url)
+    DATABASES = {
+        'default': {
+            'ENGINE': 'django.db.backends.postgresql',
+            'NAME': _db.path.lstrip("/"),
+            'USER': unquote(_db.username or ""),
+            'PASSWORD': unquote(_db.password or ""),
+            'HOST': _db.hostname,
+            'PORT': str(_db.port or 5432),
+            'OPTIONS': {'sslmode': parse_qs(_db.query).get("sslmode", ["require"])[0]},
+            'CONN_MAX_AGE': 0,     # serverless: não reaproveitar conexão entre execuções
+        }
+    }
+elif os.environ.get("DATABASE_NAME"):
     DATABASES = {
         'default': {
             'ENGINE': 'django.db.backends.postgresql',
@@ -95,10 +116,20 @@ USE_TZ = True
 
 STATIC_URL = 'static/'
 STATIC_ROOT = BASE_DIR / 'staticfiles'
-STATICFILES_STORAGE = 'whitenoise.storage.CompressedManifestStaticFilesStorage'
+# O WhiteNoise serve os estáticos direto das pastas do projeto (sem precisar
+# rodar collectstatic no build - a Vercel não tem esse passo).
+STORAGES = {
+    "default": {"BACKEND": "django.core.files.storage.FileSystemStorage"},
+    "staticfiles": {"BACKEND": "whitenoise.storage.CompressedStaticFilesStorage"},
+}
+WHITENOISE_USE_FINDERS = True
 
 MEDIA_URL = 'media/'
 MEDIA_ROOT = BASE_DIR / 'media'
+if ON_VERCEL:
+    # disco da Vercel é só leitura: uploads (logos) vão pro /tmp e se perdem
+    # entre execuções - pra guardar de verdade, usar um armazenamento externo
+    MEDIA_ROOT = Path("/tmp/media")
 
 DEFAULT_AUTO_FIELD = 'django.db.models.BigAutoField'
 
@@ -147,4 +178,14 @@ if EMAIL_HOST:
 else:
     EMAIL_BACKEND = "django.core.mail.backends.console.EmailBackend"
 DEFAULT_FROM_EMAIL = os.environ.get("DEFAULT_FROM_EMAIL", "FestaBooth <nao-responda@festabooth.local>")
+
+# --- produção (HTTPS atrás do proxy da Vercel) ------------------------------------
+CSRF_TRUSTED_ORIGINS = [o for o in [SITE_BASE_URL.rstrip("/")] if o.startswith("https://")]
+if not DEBUG:
+    SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
+    SESSION_COOKIE_SECURE = True
+    CSRF_COOKIE_SECURE = True
+    SECURE_CONTENT_TYPE_NOSNIFF = True
+    if SECRET_KEY.startswith("django-insecure"):
+        raise RuntimeError("Defina SECRET_KEY no ambiente antes de rodar com DEBUG=false")
 

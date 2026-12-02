@@ -25,6 +25,7 @@
                 <form method="post" action="{% url 'accounts:logout' %}" style="margin:0">{% csrf_token %}
                     <button class="btn outline-light small" type="submit">Sair</button></form>
             {% else %}
+                <a href="{% url 'accounts:login' %}?next=/painel/">Painel de licenças</a>
                 <a class="btn light small" href="{% url 'accounts:login' %}" style="color:#1a1233">Entrar</a>
             {% endif %}
         </nav>
@@ -44,7 +45,8 @@
         <div><strong>Comprar</strong>
             <a href="{% url 'site:pricing' %}">Preços</a>
             <a href="{% url 'site:reseller' %}">Seja revendedor</a>
-            <a href="{% url 'accounts:login' %}">Entrar</a></div>
+            <a href="{% url 'accounts:login' %}">Entrar</a>
+            <a href="{% url 'accounts:login' %}?next=/painel/">Painel de licenças (revendedor)</a></div>
         <div><strong>Suporte</strong>
             <a href="{% url 'site:help' %}">Ajuda</a>
             {% if contact_email %}<a href="mailto:{{ contact_email }}">{{ contact_email }}</a>{% endif %}
