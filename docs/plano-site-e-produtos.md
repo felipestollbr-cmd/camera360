@@ -92,7 +92,7 @@ comissão). Na própria referência o Android não usa DSLR e tem menos recursos
 | 1 | Teste grátis com marca d'água | feito |
 | 2 | Impressão direta (tirinha; guia do PixelBloco) | feito |
 | 3 | Envio por WhatsApp/e-mail + galeria online do evento | depende do site publicado e de armazenamento de arquivos |
-| 4 | GIF e boomerang | a fazer |
+| 4 | GIF e boomerang | feito |
 | 5 | Livro de visitas em vídeo | a fazer |
 | 6 | Filtros (LUT), glam (pele suave) e adereços digitais | a fazer |
 | 7 | Tela verde e troca de fundo por IA | a fazer |
