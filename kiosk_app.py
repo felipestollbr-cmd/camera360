@@ -5,7 +5,7 @@ import tkinter as tk
 from tkinter import ttk, messagebox, filedialog
 import cv2
 import numpy as np
-from PIL import Image, ImageTk
+from PIL import Image, ImageDraw, ImageTk
 import threading
 import time
 import subprocess
@@ -35,6 +35,7 @@ import strip_editor
 import strip_renderer
 import strip_templates
 import video_processor
+import printing
 import qr_share
 from ffmpeg_utils import find_ffmpeg
 
@@ -961,8 +962,10 @@ class Camera360Kiosk:
             try:
                 stamp = time.strftime("%Y%m%d_%H%M%S")
                 path = os.path.join(OUTPUT_DIR, f"mosaico_{stamp}.pdf")
+                self._guide_pages = []
                 mosaic.build_guide(result, path, title=title, event_name=event.get("name", ""),
-                                   watermark=trial.watermark_image if self.trial else None)
+                                   watermark=trial.watermark_image if self.trial else None,
+                                   pages_out=self._guide_pages)
                 art.save(os.path.join(OUTPUT_DIR, f"mosaico_{stamp}.png"))
                 if settings["deduct_stock"]:
                     mosaic.save_palette(mosaic.deduct_stock(mosaic.load_palette(), result.counts))
@@ -984,7 +987,11 @@ class Camera360Kiosk:
         info = (f"{self._mosaic.total} peças em {len(self._mosaic.colors)} cores  ·  "
                 f"{self._mosaic.side_cm:.0f} x {self._mosaic.side_cm:.0f} cm\n"
                 "A equipe já pode imprimir o guia de montagem.")
+        self.done_screen.set_note("")
         self.done_screen.set_result(self._mosaic_art, info)
+        if self.config["print"]["enabled"]:
+            pages = list(self._guide_pages)
+            self._print_async(lambda: pages, self.done_screen, fill=False)
         idle_timeout = self.config["kiosk"]["idle_timeout_seconds"]
         self.done_screen.start_reset_countdown(idle_timeout)
         if self._qr_reset_job is not None:
@@ -1078,6 +1085,27 @@ class Camera360Kiosk:
             self._save_mosaic_guide()
             return
         self._show_qr(self._final_media_path)
+        if self._mode == MODE_STRIP and self.config["print"]["enabled"]:
+            self._print_async(lambda: [Image.open(self._final_media_path)], self.qr_screen,
+                              fill=self.config["print"]["fill"])
+
+    def _print_async(self, load_images, screen, fill=True):
+        """Imprime em segundo plano e mostra o andamento na tela final."""
+        settings = dict(self.config["print"])
+        copies = max(1, int(settings.get("copies") or 1))
+        screen.set_note(f"Imprimindo {copies} cópia{'s' if copies > 1 else ''}...")
+
+        def worker():
+            try:
+                printing.print_images(load_images(), printer=settings.get("printer") or None, copies=copies,
+                                      mode="fill" if fill else "fit")
+                message = "Impressão enviada! Retire na impressora."
+            except Exception as e:
+                print(f"Falha na impressão: {e}", flush=True)
+                message = f"Não foi possível imprimir: {e}"
+            self.root.after(0, lambda: screen.set_note(message))
+
+        threading.Thread(target=worker, daemon=True).start()
 
     # --- tela de QR code ---------------------------------------------------
 
@@ -1091,6 +1119,7 @@ class Camera360Kiosk:
         self.qr_screen.set_title(f"Escaneie para baixar {what}!")
         self.qr_screen.set_qr(None)
         self.qr_screen.set_status("")
+        self.qr_screen.set_note("")
 
         def worker():
             try:
@@ -1248,8 +1277,34 @@ class Camera360Kiosk:
                    bg=BG_CARD, command=lambda: mosaic_ui.PaletteEditor(self.root)).grid(
             row=5, column=0, columnspan=2, sticky="w", pady=(12, 0))
 
-        # (cartão, módulo que precisa estar liberado - None = sempre aparece)
-        self._settings_cards = [(timing_card, None), (mosaic_card, "mosaic"), (motor_card, "video360"),
+        # --- Impressão ---
+        print_card = Card(body)
+        print_card.pack(fill=tk.X, pady=(0, 12))
+        pc = print_card.content
+        ttk.Label(pc, text="Impressão", style="BrandCard.TLabel").grid(
+            row=0, column=0, columnspan=4, sticky="w", pady=(0, 8))
+        self.settings_print_enabled = tk.BooleanVar()
+        ttk.Checkbutton(pc, text="Imprimir automaticamente ao final (tirinha ou guia do mosaico)",
+                        variable=self.settings_print_enabled, style="Dark.TCheckbutton").grid(
+            row=1, column=0, columnspan=4, sticky="w", pady=(0, 8))
+        ttk.Label(pc, text="Impressora", style="MutedCard.TLabel").grid(row=2, column=0, sticky="w", padx=(0, 8))
+        self.settings_printer = ttk.Combobox(pc, state="readonly", style="Dark.TCombobox", width=34)
+        self.settings_printer.grid(row=2, column=1, sticky="w", padx=(0, 20))
+        ttk.Label(pc, text="Cópias", style="MutedCard.TLabel").grid(row=2, column=2, sticky="w", padx=(0, 8))
+        self.settings_print_copies = ttk.Combobox(pc, state="readonly", style="Dark.TCombobox", width=4,
+                                                  values=[str(n) for n in range(1, 7)])
+        self.settings_print_copies.grid(row=2, column=3, sticky="w")
+        self.settings_print_fill = tk.BooleanVar()
+        ttk.Checkbutton(pc, text="Tirinha preenchendo a folha, sem bordas (desmarcado = cabe inteira)",
+                        variable=self.settings_print_fill, style="Dark.TCheckbutton").grid(
+            row=3, column=0, columnspan=4, sticky="w", pady=(8, 0))
+        PillButton(pc, text="Imprimir página de teste", icon="check", variant="ghost", width=240, height=38,
+                   bg=BG_CARD, command=self._print_test_page).grid(row=4, column=0, columnspan=2, sticky="w",
+                                                                   pady=(12, 0))
+
+        # (cartão, módulo(s) que precisa(m) estar liberado(s) - None = sempre aparece)
+        self._settings_cards = [(timing_card, None), (mosaic_card, "mosaic"),
+                                (print_card, ("photobooth", "mosaic")), (motor_card, "video360"),
                                 (speed_card, "video360"), (music_card, "video360"), (gopro_card, "video360")]
 
         # --- ações ---
@@ -1278,7 +1333,8 @@ class Camera360Kiosk:
         for card, _module in self._settings_cards:
             card.pack_forget()
         for card, module in self._settings_cards:
-            if module is None or module in self.modules:
+            needed = (module,) if isinstance(module, str) else module
+            if module is None or any(m in self.modules for m in needed):
                 card.pack(fill=tk.X, pady=(0, 12), before=self._settings_actions)
         if has_video:
             self.settings_spin_label.grid()
@@ -1316,10 +1372,43 @@ class Camera360Kiosk:
         self.settings_music_entry.delete(0, tk.END)
         self.settings_music_entry.insert(0, self.config.get("music_path") or "")
 
+        pr = self.config["print"]
+        self.settings_print_enabled.set(bool(pr["enabled"]))
+        self.settings_print_fill.set(bool(pr["fill"]))
+        self.settings_print_copies.set(str(pr["copies"]))
+        self.settings_printer.set(pr["printer"] or "(impressora padrão do Windows)")
+        self._load_printers()
+
         mz = self.config["mosaic"]
         self.settings_mosaic_size.current(mosaic.SIZES.index(mz["size"]) if mz["size"] in mosaic.SIZES else 1)
         for key, var in self.settings_mosaic_flags.items():
             var.set(bool(mz.get(key)))
+
+    def _load_printers(self):
+        """Lista as impressoras em segundo plano (consultar o Windows pode demorar)."""
+        def worker():
+            names = printing.list_printers()
+            self.root.after(0, lambda: self.settings_printer.configure(
+                values=["(impressora padrão do Windows)"] + names))
+        threading.Thread(target=worker, daemon=True).start()
+
+    def _print_test_page(self):
+        chosen = self.settings_printer.get()
+        printer = None if not chosen or chosen.startswith("(") else chosen
+        image = Image.new("RGB", (1800, 1200), theme.ACCENT)
+        draw = ImageDraw.Draw(image)
+        draw.rectangle([40, 40, 1759, 1159], outline="white", width=24)
+        draw.text((900, 560), product.current()["name"], font=theme.pil_font(150, "black"), fill="white", anchor="mm")
+        draw.text((900, 720), "Página de teste de impressão", font=theme.pil_font(60), fill="white", anchor="mm")
+
+        def worker():
+            try:
+                used = printing.print_images([image], printer=printer, mode="fit")
+                self.root.after(0, lambda: messagebox.showinfo("Impressão", f"Página de teste enviada para '{used}'."))
+            except Exception as e:
+                err_msg = str(e)
+                self.root.after(0, lambda: messagebox.showerror("Impressão", err_msg))
+        threading.Thread(target=worker, daemon=True).start()
 
     def _browse_music_file(self):
         path = filedialog.askopenfilename(
@@ -1349,6 +1438,12 @@ class Camera360Kiosk:
             self.config["speed_profile"] = profile
 
             self.config["music_path"] = self.settings_music_entry.get().strip()
+
+            chosen = self.settings_printer.get()
+            self.config["print"].update(
+                enabled=self.settings_print_enabled.get(), fill=self.settings_print_fill.get(),
+                copies=int(self.settings_print_copies.get() or 1),
+                printer="" if chosen.startswith("(") else chosen)
 
             if self.settings_mosaic_size.current() >= 0:
                 self.config["mosaic"]["size"] = mosaic.SIZES[self.settings_mosaic_size.current()]

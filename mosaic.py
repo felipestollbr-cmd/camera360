@@ -344,7 +344,7 @@ def _section_name(row, col):
     return f"{chr(ord('A') + row)}{col + 1}"
 
 
-def build_guide(mosaic, path, title="PixelBloco", event_name="", accent=None, watermark=None):
+def build_guide(mosaic, path, title="PixelBloco", event_name="", accent=None, watermark=None, pages_out=None):
     """Gera o PDF do guia de montagem e devolve o caminho."""
     accent = accent or theme.ACCENT
     sections = mosaic.size // SECTION
@@ -440,4 +440,6 @@ def build_guide(mosaic, path, title="PixelBloco", event_name="", accent=None, wa
     if watermark:                        # versão de teste: marca d'água em todas as páginas
         pages = [watermark(page) for page in pages]
     pages[0].save(path, "PDF", save_all=True, append_images=pages[1:], resolution=DPI)
+    if pages_out is not None:            # pra imprimir sem precisar ler o PDF de volta
+        pages_out.extend(pages)
     return path

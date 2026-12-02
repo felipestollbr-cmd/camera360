@@ -84,3 +84,21 @@ comissão). Na própria referência o Android não usa DSLR e tem menos recursos
    evento, WhatsApp/e-mail, tela inicial personalizável.
 4. **Android** (começando pela FotoCabine), depois **iPad**.
 5. **Extras:** GIF/boomerang, filtros, tela verde, livro de visitas, Pix na cabine.
+
+## 6. Andamento da paridade com a referência (ordem combinada em 02/12/2026)
+
+| # | Recurso | Situação |
+|---|---|---|
+| 1 | Teste grátis com marca d'água | feito |
+| 2 | Impressão direta (tirinha; guia do PixelBloco) | feito |
+| 3 | Envio por WhatsApp/e-mail + galeria online do evento | depende do site publicado e de armazenamento de arquivos |
+| 4 | GIF e boomerang | a fazer |
+| 5 | Livro de visitas em vídeo | a fazer |
+| 6 | Filtros (LUT), glam (pele suave) e adereços digitais | a fazer |
+| 7 | Tela verde e troca de fundo por IA | a fazer |
+| 8 | Cabine espelho (assistente com áudio/vídeo) | a fazer |
+| 9 | Pesquisa e termo de consentimento (LGPD) | a fazer |
+| 10 | Pix na cabine | a fazer (Mercado Pago) |
+| 11 | Estação de compartilhamento e controle remoto | a fazer |
+| 12 | Retratos por IA | a fazer (serviço externo de IA, custo por uso) |
+| 13 | Apps iPad/iPhone/Mac e Android | projeto à parte |

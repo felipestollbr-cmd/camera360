@@ -29,6 +29,12 @@ DEFAULT_CONFIG = {
         "face_zoom": True,       # enquadra o rosto detectado
         "deduct_stock": True,    # baixa do estoque ao gerar o guia
     },
+    "print": {                   # impressão direta (FotoCabine: tirinha; PixelBloco: guia)
+        "enabled": False,        # imprimir sozinho ao final de cada sessão
+        "printer": "",           # vazio = impressora padrão do Windows
+        "copies": 1,
+        "fill": True,            # tirinha preenchendo a folha (sem bordas); o guia sempre cabe inteiro
+    },
     "speed_profile": DEFAULT_SPEED_PROFILE,
     "kiosk": {
         "countdown_seconds": 3,

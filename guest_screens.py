@@ -239,6 +239,7 @@ class QrScreen(_Screen):
         super().__init__(parent)
         self._title = "Escaneie para baixar seu vídeo!"
         self._status = ""
+        self._note = ""
         self._qr_pil = None
         self._reset_started = None
         self._reset_total = 0
@@ -261,6 +262,8 @@ class QrScreen(_Screen):
         self._draw_qr()
         self.create_text(cx, self._qr_cy + qr_side / 2 + 44, text=self._status, fill="#6b6882", width=cw - 90,
                          font=theme.font(11), justify="center", tags=("ui", "status"))
+        self.create_text(cx, self._qr_cy + qr_side / 2 + 76, text=self._note, fill=self.DARK, width=cw - 90,
+                         font=theme.font(13, "bold"), justify="center", tags=("ui", "note"))
         self._layout_reset_bar(cx, top + ch - 128, int(cw * 0.5))
         self.create_window(cx, top + ch - 56, window=self.button, tags="ui")
 
@@ -304,6 +307,11 @@ class QrScreen(_Screen):
     def set_status(self, text):
         self._status = text
         self.itemconfigure("status", text=text)
+
+    def set_note(self, text):
+        """Aviso curto em destaque (ex.: "Imprimindo 2 cópias...")."""
+        self._note = text
+        self.itemconfigure("note", text=text)
 
     def start_reset_countdown(self, seconds):
         self.stop_reset_countdown()
@@ -369,6 +377,8 @@ class MosaicDoneScreen(QrScreen):
             self.create_image(cx, art_cy, image=photo, tags="ui")
         self.create_text(cx, art_cy + side / 2 + 44, text=self._info, fill="#6b6882", width=cw - 80,
                          font=theme.font(13), justify="center", tags="ui")
+        self.create_text(cx, art_cy + side / 2 + 84, text=self._note, fill=self.DARK, width=cw - 80,
+                         font=theme.font(12, "bold"), justify="center", tags=("ui", "note"))
         self._layout_reset_bar(cx, top + ch - 128, int(cw * 0.5))
         self.create_window(cx - 156, top + ch - 56, window=self.guide_button, tags="ui")
         self.create_window(cx + 156, top + ch - 56, window=self.button, tags="ui")
