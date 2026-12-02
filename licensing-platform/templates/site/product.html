@@ -10,8 +10,8 @@
         <h1>{{ product.headline }}</h1>
         <p>{{ product.summary }}</p>
         <div class="actions">
-            <a class="btn light" href="#planos">Ver planos</a>
-            {% if download_url %}<a class="btn outline-light" href="{{ download_url }}">Baixar para Windows</a>{% endif %}
+            <a class="btn light" href="{% if download_url %}{{ download_url }}{% else %}{% url 'site:downloads' %}{% endif %}">Teste grátis</a>
+            <a class="btn outline-light" href="#planos">Ver planos</a>
         </div>
     </div>
 </div>
@@ -41,7 +41,7 @@
 <section id="planos">
     <div class="wrap">
         <h2>Planos do {{ product.name }}</h2>
-        <p class="lead">Cada licença vale para um computador.</p>
+        <p class="lead">Cada licença vale para um computador. Antes de comprar, teste grátis: tudo funciona, com marca d'água.</p>
         {% include "site/_price_cards.html" %}
     </div>
 </section>

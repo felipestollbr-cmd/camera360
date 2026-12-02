@@ -48,10 +48,14 @@ class _Screen(FestiveBackground):
 # --- ativação da licença -----------------------------------------------------
 
 class ActivationScreen(_Screen):
-    def __init__(self, parent, brand_name, on_activate):
+    def __init__(self, parent, brand_name, on_activate, on_trial=None):
         super().__init__(parent)
         self.brand_name = brand_name
         self.on_activate = on_activate
+        self.trial_button = None
+        if on_trial:
+            self.trial_button = PillButton(self, "Testar grátis", command=on_trial, icon="play", variant="ghost",
+                                           width=320, height=52, font=theme.font(13, "bold"), bg=theme.BG_CARD)
         self._status = "Verificando licença..."
         self._hwid = ""
         self._form_visible = False
@@ -64,7 +68,7 @@ class ActivationScreen(_Screen):
                                  width=320, height=64, font=theme.font(15, "bold"), bg=theme.BG_CARD)
 
     def layout(self, w, h):
-        cw, ch = min(700, w - 60), min(640, h - 40)
+        cw, ch = min(700, w - 60), min(740 if self.trial_button else 640, h - 40)
         cx, cy = w / 2, h / 2
         self._card(cx, cy, cw, ch)
         top = cy - ch / 2
@@ -82,11 +86,17 @@ class ActivationScreen(_Screen):
                          font=theme.font(11, "semibold"), tags=("ui", "formlabel"))
         self._form_win = self.create_window(cx, top + 382, window=self.entry, tags="ui")
         self._btn_win = self.create_window(cx, top + 476, window=self.button, tags="ui")
+        self._trial_win = None
+        if self.trial_button:
+            self._trial_win = self.create_window(cx, top + 560, window=self.trial_button, tags="ui")
+            self.create_text(cx, top + 610, text="Tudo funciona, com marca d'água nas fotos, vídeos e guias.",
+                             fill=theme.FG_MUTED, font=theme.font(10), tags=("ui", "formlabel"))
         self._apply_form_visibility()
 
     def _apply_form_visibility(self):
         state = "normal" if self._form_visible else "hidden"
-        for win in (getattr(self, "_form_win", None), getattr(self, "_btn_win", None)):
+        for win in (getattr(self, "_form_win", None), getattr(self, "_btn_win", None),
+                    getattr(self, "_trial_win", None)):
             if win is not None:
                 self.itemconfigure(win, state=state)
         self.itemconfigure("formlabel", state=state)

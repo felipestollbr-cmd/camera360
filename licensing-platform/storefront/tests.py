@@ -48,6 +48,12 @@ class PublicPagesTests(Base):
             self.assertEqual(self.client.get(url).status_code, 200, url)
         self.assertEqual(self.client.get("/produtos/inexistente/").status_code, 404)
 
+    def test_trial_is_announced(self):
+        expected = {"/": "Teste grátis", "/produtos/giro360/": "Teste grátis",
+                    "/baixar/": "Testar grátis", "/ajuda/": "Existe teste grátis?"}
+        for url, phrase in expected.items():
+            self.assertContains(self.client.get(url), phrase, msg_prefix=url)
+
     def test_price_shows_only_when_published(self):
         page = self.client.get("/precos/").content.decode()
         self.assertIn("R$ 99,90", page)

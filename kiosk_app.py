@@ -22,6 +22,7 @@ import location as geo
 import guest_overlay
 import guest_screens
 import theme
+import trial
 from widgets import PillButton, Card
 import app_config
 import product
@@ -135,6 +136,8 @@ class Camera360Kiosk:
         self._capture_text = "SORRIA!"
         self._overlay_hits = []
         self._overlay_size = (0, 0)
+        self.trial = False
+        self._app_started = False
         self._image_rect = (0, 0, 800, 600)
         self._processing_kind = None
         self._mosaic = None
@@ -263,7 +266,7 @@ class Camera360Kiosk:
     def _build_activation_screen(self):
         self.activation_screen = guest_screens.ActivationScreen(
             self.container, self.config.get("brand_name") or product.current()["name"],
-            self._activate_license_from_form)
+            self._activate_license_from_form, on_trial=self._start_trial)
         self._add_screen("activation", self.activation_screen)
 
     def _check_license(self, initial=False):
@@ -287,6 +290,8 @@ class Camera360Kiosk:
                 return
             self._dismiss_splash()
 
+        if self.trial and not initial:
+            return                         # versão de teste não depende de licença
         result = self._require_product_module(result)
         if result.get("valid"):
             self._set_modules(result)
@@ -302,6 +307,7 @@ class Camera360Kiosk:
         # revalidação periódica também cai aqui se a licença deixar de ser
         # válida no meio do uso).
         self.running = False
+        self._app_started = False
         self._set_state(STATE_ACTIVATION)
         saved_key = license_client.get_saved_license_key()
         message = result.get("message", "Licença inválida")
@@ -344,6 +350,7 @@ class Camera360Kiosk:
         result = self._require_product_module(result)
         if result.get("valid"):
             self._set_modules(result)
+            self._set_trial(False)
             self._start_app()
             return
         self.activation_screen.set_status(result.get("message", "Não foi possível ativar"))
@@ -374,17 +381,48 @@ class Camera360Kiosk:
         if self.state == STATE_IDLE:
             self._refresh_idle_buttons()
 
+    def _start_trial(self):
+        """Versão de teste: tudo liberado, saídas com marca d'água."""
+        self.modules = set(ALL_MODULES)
+        self._set_trial(True)
+        self._start_app()
+
+    def _set_trial(self, on):
+        self.trial = on
+        if on:
+            self.trial_badge.pack(side=tk.RIGHT, padx=(0, 10))
+            self.trial_activate_btn.pack(side=tk.RIGHT, padx=(0, 10))
+        else:
+            self.trial_badge.pack_forget()
+            self.trial_activate_btn.pack_forget()
+
+    def _open_activation_from_trial(self):
+        """Na versão de teste: volta pra tela de ativação (o totem para até ativar
+        ou voltar pro teste)."""
+        if self.state not in (STATE_IDLE, STATE_SETTINGS):
+            return
+        self._set_state(STATE_ACTIVATION)
+        self.activation_screen.set_status("Digite a chave de licença para tirar a marca d'água.")
+        self.activation_screen.show_form(True)
+        self.activation_screen.set_hwid(f"ID desta máquina: {license_client.get_hardware_id()}")
+
     def _start_app(self):
-        """Só roda depois da primeira validação de licença dar certo -
-        conecta câmera/motor e libera o fluxo normal do totem."""
-        self.running = True
+        """Só roda depois da primeira validação de licença dar certo (ou da
+        escolha da versão de teste) - conecta câmera/motor e libera o totem."""
         self.activation_screen.show_form(False)
         self._apply_modules()
         self._set_state(STATE_IDLE)
+        if self._app_started:            # vindo da versão de teste: câmera e motor já ligados
+            if not self.trial:
+                self._schedule_periodic_license_check()
+            return
+        self._app_started = True
+        self.running = True
         self.connect_camera()
         threading.Thread(target=self.motor.connect, daemon=True).start()
         self.update_video()
-        self._schedule_periodic_license_check()
+        if not self.trial:
+            self._schedule_periodic_license_check()
 
     def _schedule_periodic_license_check(self):
         interval_minutes = self.config.get("license_check_interval_minutes", 30)
@@ -416,6 +454,11 @@ class Camera360Kiosk:
         gear_btn = PillButton(top_body, "", icon="gear", variant="ghost", width=46, height=38, bg=BG_PANEL,
                               command=lambda: self._set_state(STATE_SETTINGS))
         gear_btn.pack(side=tk.RIGHT)
+        self.trial_badge = tk.Label(top_body, text="  VERSÃO DE TESTE  ", font=("Segoe UI", 9, "bold"),
+                                    bg=theme.ACCENT2, fg="#ffffff")
+        self.trial_activate_btn = PillButton(top_body, text="Ativar licença", variant="primary", width=150,
+                                             height=32, font=("Segoe UI", 9, "bold"), bg=BG_PANEL,
+                                             command=self._open_activation_from_trial)
 
         preview_area = tk.Frame(screen, bg=BG_PREVIEW)
         preview_area.pack(fill=tk.BOTH, expand=True)
@@ -719,6 +762,8 @@ class Camera360Kiosk:
         def worker():
             try:
                 image = strip_renderer.render_template(template, photos, 1.0)
+                if self.trial:
+                    image = trial.watermark_image(image)
                 path = os.path.join(OUTPUT_DIR, f"strip_{int(time.time())}.jpg")
                 strip_renderer.save_strip(image, path)
                 self.root.after(0, lambda: self._on_strip_done(image, path, None))
@@ -816,6 +861,8 @@ class Camera360Kiosk:
                     speed_profile=self.config.get("speed_profile"),
                     music_path=self.config.get("music_path") or None,
                     event=active_event, video_template=video_template)
+                if self.trial:
+                    trial.watermark_video(final_path)
                 self.root.after(0, lambda: self._on_processing_done(final_path, None))
             except Exception as e:
                 err_msg = str(e)
@@ -882,6 +929,8 @@ class Camera360Kiosk:
                 result = mosaic.convert(photo, size=settings["size"], palette=mosaic.load_palette(),
                                         dithering=settings["dithering"], face_zoom=settings["face_zoom"])
                 art = mosaic.render_preview(result, 960)
+                if self.trial:
+                    art = trial.watermark_image(art)
                 self.root.after(0, lambda: self._on_mosaic_done(result, art, None))
             except Exception as e:
                 err_msg = str(e)
@@ -912,7 +961,8 @@ class Camera360Kiosk:
             try:
                 stamp = time.strftime("%Y%m%d_%H%M%S")
                 path = os.path.join(OUTPUT_DIR, f"mosaico_{stamp}.pdf")
-                mosaic.build_guide(result, path, title=title, event_name=event.get("name", ""))
+                mosaic.build_guide(result, path, title=title, event_name=event.get("name", ""),
+                                   watermark=trial.watermark_image if self.trial else None)
                 art.save(os.path.join(OUTPUT_DIR, f"mosaico_{stamp}.png"))
                 if settings["deduct_stock"]:
                     mosaic.save_palette(mosaic.deduct_stock(mosaic.load_palette(), result.counts))
